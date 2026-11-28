@@ -20,11 +20,11 @@ export class TerminUI{
 
  /** Tage des Projekts (nur mit Projektordner – ohne ihn gibt es keine Projektdaten). */
  private memo:{pd:unknown;folder:string|null;t:Tag[]}|null=null;
- tage():Tag[]{const pd=this.hooks.projectData(),f=this.hooks.folder();if(this.memo?.pd!==pd||this.memo.folder!==f)this.memo={pd,folder:f,t:f?tage(pd):[]};return this.memo.t;}
+ tage():Tag[]{if(this.fest)return this.fest.tage;const pd=this.hooks.projectData(),f=this.hooks.folder();if(this.memo?.pd!==pd||this.memo.folder!==f)this.memo={pd,folder:f,t:f?tage(pd):[]};return this.memo.t;}
  /** Mehrere Ortstermine? Sonst gilt überall „wie heute“. */
  aktiv(){return mehrere(this.tage());}
  /** Zuordnung einer Probe (Punkt oder offene Probe). */
- zu=(label:string,datum:string|undefined,vonHand:boolean):Zuordnung=>zuordnen(label,datum,this.hooks.lk(),this.tage(),vonHand);
+ zu=(label:string,datum:string|undefined,vonHand:boolean):Zuordnung=>zuordnen(label,datum,this.fest?this.fest.lk:this.hooks.lk(),this.tage(),vonHand);
  /** Alle Proben des Projekts mit Zuordnung: gesetzte (je Plan) und offene. */
  proben(p:Project){
   const out:{label:string;sheet:number;offen:boolean;z:Zuordnung}[]=[];
@@ -39,9 +39,10 @@ export class TerminUI{
   if(name)try{const raw=localStorage.getItem(KEY(name));if(raw)this.eigen=JSON.parse(raw);}catch{/* ohne Speicher: nur Vorwahl */}
  }
  /** Gültige Wahl oder null (ein Termin). */
- /** Während einer Ausgabe gilt die Wahl vom Start – ein Wechsel der Auswahl oder neu gelesene Daten ändern Inhalt und Namen nicht mittendrin. */
- private fest:{wahl:Wahl|null}|null=null;
- festhalten(){this.fest={wahl:this.wahl()};for(const f of this.felder){f.tag.disabled=true;f.frueher.disabled=true;}}
+ /** Während einer Ausgabe gilt der Stand vom Start – Wahl, Ortstermine und LabelKit-Daten (Codex #99): ein Wechsel der Auswahl oder
+  *  neu gelesene Daten ändern weder Inhalt noch Namen, Deckblatt oder Prüfprotokoll mittendrin. */
+ private fest:{wahl:Wahl|null;tage:Tag[];lk:LkDaten|null}|null=null;
+ festhalten(){const tage=this.tage(),lk=this.hooks.lk(),wahl=this.wahl();this.fest={wahl,tage,lk};for(const f of this.felder){f.tag.disabled=true;f.frueher.disabled=true;}}
  loslassen(){const war=!!this.fest;this.fest=null;for(const f of this.felder){f.tag.disabled=false;f.frueher.disabled=false;}return war;}
  wahl():Wahl|null{
   if(this.fest)return this.fest.wahl;
