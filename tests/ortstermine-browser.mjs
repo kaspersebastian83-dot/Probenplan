@@ -120,6 +120,12 @@ try{
   assert.deepEqual(stil,{p1:'#9aa4ac',p22:'.35',p14:null,p14f:'#17665e'});
  });
  const EG20=`Probenplan ${NAME} - EG - Termin 20.08.2026.pdf`;
+ await check('LabelKit-Datei gerade nicht lesbar: Rückfrage vor der Ausgabe, Abbrechen gibt nichts aus (Codex #99)',async()=>{
+  await fs(page,'write',[NAME,'Laboraufträge'],`${NR}_Daten.json`,'{"projekt":');
+  const r=await ausgeben(page,'pdf-a4',{dialoge:[false]});assert.equal(r.texte.length,1);assert.match(r.texte[0],/LabelKit-Datei dieses Projekts ist gerade nicht lesbar/);
+  assert.ok(!(await namen(page)).includes(EG20),'Abbrechen: nichts ausgegeben');
+  await fs(page,'write',[NAME,'Laboraufträge'],`${NR}_Daten.json`,labelkit(2));
+ });
  await check('Runde 2 → Export „frühere grau“: Rückfrage nennt P22, neue Datei mit Termin, Plan von Termin 1 byte-gleich (T5, T6, T15)',async()=>{
   let r=await ausgeben(page,'pdf-a4',{dialoge:[false]});assert.equal(r.texte.length,1);assert.match(r.texte[0],/P22: Probenahmedatum 21\.08\.2026 passt zu keinem Ortstermin/);assert.match(r.texte[0],/Datum in LabelKit berichtigen|LabelKit berichtigen/);assert.match(r.texte[0],/„Alle Termine“/);
   assert.ok(!(await namen(page)).includes(EG20),'Abbrechen: nichts ausgegeben');

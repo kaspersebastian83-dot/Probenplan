@@ -717,7 +717,9 @@ async function runExport(){try{await ausgabeLauf();}finally{if(terminUI.loslasse
 async function ausgabeLauf(){if(!project||busy||!requireFinished())return;
   const exporting=project,origin=folder;busy=true;$<HTMLButtonElement>('export').disabled=true;
   try{if(!await projectDataForExport()||project!==exporting||folder!==origin)return;
-    await labelkitLesen();if(project!==exporting||folder!==origin)return;   // 2.7.0: Probenahmedaten aus LabelKit frisch für die Zuordnung
+    const lkFrisch=await labelkitLesen();if(project!==exporting||folder!==origin)return;   // 2.7.0: Probenahmedaten aus LabelKit frisch für die Zuordnung
+    // Codex #99: nicht lesbar (z. B. gerade im Speichern) – bei mehreren Ortsterminen nie still nach altem Stand zuordnen
+    if(!lkFrisch&&terminUI.aktiv()&&!confirm('Die LabelKit-Datei dieses Projekts ist gerade nicht lesbar – vielleicht wird sie gerade gespeichert.\n\nDie Proben würden nach dem zuletzt gelesenen Stand den Ortsterminen zugeordnet.\n\nOK = trotzdem ausgeben · Abbrechen = gleich noch einmal versuchen'))return;
     terminUI.festhalten();
     // Schilder werden anhand des Planbilds platziert: vor Layout und Zeichnen für alle Pläne laden, damit Maße und Bild übereinstimmen.
     for(let i=0;i<sheetCount(project);i++)await ensureInk(sheetProject(project,i).plan);}finally{busy=false;$<HTMLButtonElement>('export').disabled=false;}
@@ -1192,8 +1194,9 @@ function resultkitHinweisZeigen(){
 // noch im Plan, fragt ein Hinweis je Probe – nichts wird still entfernt. „Behalten“ merkt sich der Browser je Projekt und Stornierung.
 let stornoStand:{folder:ProjectFolder|null;liste:Storno[]}|null=null,stornoBild='';
 // 2.7.0 (T2): Probenahmedatum je P-Nummer aus derselben LabelKit-Datei (lkDaten) – für den Ortstermin zählt dieses Datum, nicht das am Punkt.
-async function labelkitLesen(){
-  const f=folder;if(!f)return;
+/** Gibt false zurück, wenn die LabelKit-Datei gerade nicht lesbar war (der bisherige Stand bleibt) – sonst true. */
+async function labelkitLesen():Promise<boolean>{
+  const f=folder;if(!f)return true;
   let liste:Storno[]|null=null,daten:Map<string,string>|null=null;
   try{const lk=await labelkitProjektdatei(f);   // wie „Proben übernehmen …“: die Datei dieses Projekts (Audit m1), nie eine fremde
    if(!lk.datei)liste=[];
@@ -1201,9 +1204,9 @@ async function labelkitLesen(){
     // Datei eines anderen Projekts (kopiert oder liegen geblieben): nichts daraus ableiten. Nummer mit Adresse dahinter zählt als Nummer.
     const eigen=!nr||/^\d{2}\.\d+/.exec(nr)?.[0]===f.nr;liste=eigen?stornierteProben(data):[];daten=eigen?labelkitDaten(data):null;}
   }catch{liste=null;}   // unlesbar oder gerade im Schreiben: bisherigen Stand behalten
-  if(folder!==f||!liste)return;
+  if(folder!==f)return true;if(!liste)return false;
   {const vorher=lkDaten&&lkDaten.folder===f?JSON.stringify([...(lkDaten.daten||[])]):null,jetzt=JSON.stringify([...(daten||[])]);lkDaten={folder:f,daten};if(vorher!==jetzt&&terminUI.aktiv())render();}
-  stornoStand={folder:f,liste};stornoHinweisZeigen();
+  stornoStand={folder:f,liste};stornoHinweisZeigen();return true;
 }
 const STORNO_BEHALTEN='plankit-storno-behalten',stornoBehalten=new Map<string,Set<string>>();
 const stornoScope=()=>folder?.name||project?.report||'';
