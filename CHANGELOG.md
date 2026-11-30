@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.7.1 – 30. November 2026 · Kleinigkeiten aus dem Durchklicken (Spektron-Sweep)
+
+- **Probendetails in ②:** „Probenahme: 2026-10-08“ steht jetzt deutsch als „Probenahme: 08.10.2026“.
+- **PDF-Plan:** Die Legende im Druckblatt trug „Legende“ zweimal untereinander (Kopf des Blatts und Kopf der Ergebnis-/Probenarten-Legende). Jetzt einmal; „Ergebnisse“ bzw. „Flächenkennzeichnung“ bleiben als Überschrift stehen.
+- **„Laborproben prüfen“:** Das Fenster ist etwas breiter (1240 statt 1150 px), damit die Spalte „Reihenfolge“ mit ↑↓ und „Entfernen“ ohne waagerechtes Scrollen sichtbar ist.
+- Kein Dateiformat geändert.
+
 ## 2.7.0 – 28. November 2026 · Ortstermin je Probe (mehrere Ortstermine, Stufe 3)
 
 Plan: `claude/plankit-ortstermine-plan.md` im Spektron-Projekt (Entscheidungen T1–T18, Prompt 2). Setzt BerichtKit 1.27.0 und Projektzentrale 1.56.0 voraus (lesen die Namen mit Termin).
