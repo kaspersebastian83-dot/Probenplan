@@ -4,6 +4,7 @@
    Die Skizzendaten bleiben am Plan (plan.sketch) und lassen sich jederzeit weiter bearbeiten; Proben behalten ihre Lage,
    weil der Ursprung der Zeichenfläche beim Bearbeiten fest bleibt. */
 import type {Plan,Point} from './model';
+import {objectsField,objectAt,objectFit,validateObjects,MIN_OBJECT,OBJECTS_FORMAT,type PlanObject} from './objekte';
 
 /** fire: Brandraum (ab 1.41, Schnellskizze) – hell orange hinterlegt, „Brandraum“ unter dem Namen.
  *  fs: eigene Schrifthöhe des Raumnamens in cm (ab 2.5.0, Projektformat 8; eine der ROOM_SIZES) – fehlt sie, rechnet PlanKit wie bisher. */
@@ -15,7 +16,8 @@ export interface SketchOpening {id:string;kind:'door'|'window';x:number;y:number
 /** Freier Text, z. B. „Treppe“, „Garage“; size = Schrifthöhe in cm. */
 export interface SketchText {id:string;x:number;y:number;text:string;size:number}
 /** schematic (ab 1.41): „Skizze – nicht maßstäblich“ – kein Maßstab, keine m², Stempel auf dem Plan. */
-export interface Sketch {width:number;height:number;rooms:SketchRoom[];walls:SketchWall[];openings:SketchOpening[];texts:SketchText[];schematic?:true}
+/** objects (ab 2.10.0, Projektformat 9): Geräte und Einbauten – nur vorhanden, wenn es welche gibt. */
+export interface Sketch {width:number;height:number;rooms:SketchRoom[];walls:SketchWall[];openings:SketchOpening[];texts:SketchText[];schematic?:true;objects?:PlanObject[]}
 export const GRID=10,WALL=12,MIN_ROOM=50,MIN_WALL=30,DEFAULT_DOOR=90,DEFAULT_WINDOW=120,MAX_ROOMS=200,MAX_WALLS=400,MAX_OPENINGS=400,MAX_TEXTS=200,MAX_SIZE=20000;   // cm; 200 m
 export const TEXT_SIZES:[number,string][]=[[20,'klein'],[30,'mittel'],[45,'groß']];
 /** Schrift der Raumnamen (ab 2.5.0): „automatisch“ = keine Angabe (wie bisher nach Raumgröße, höchstens 40 cm), sonst fest in cm. */
@@ -25,7 +27,7 @@ export const roomFont=(r:SketchRoom)=>r.fs??Math.round(Math.max(14,Math.min(40,r
 export const snap=(v:number)=>Math.round(v/GRID)*GRID;
 const uid=()=>crypto.randomUUID();
 export function emptySketch(widthM=25,heightM=18):Sketch{return {width:Math.round(widthM*100),height:Math.round(heightM*100),rooms:[],walls:[],openings:[],texts:[]};}
-export const cloneSketch=(s:Sketch):Sketch=>({width:s.width,height:s.height,rooms:s.rooms.map(r=>({...r})),walls:s.walls.map(w=>({...w})),openings:s.openings.map(o=>({...o})),texts:s.texts.map(t=>({...t})),...(s.schematic?{schematic:true as const}:{})});
+export const cloneSketch=(s:Sketch):Sketch=>({width:s.width,height:s.height,rooms:s.rooms.map(r=>({...r})),walls:s.walls.map(w=>({...w})),openings:s.openings.map(o=>({...o})),texts:s.texts.map(t=>({...t})),...(s.schematic?{schematic:true as const}:{}),...objectsField(s.objects)});
 const esc=(t:string)=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
 export const meters=(cm:number)=>(cm/100).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
 export const area=(r:SketchRoom)=>(r.w*r.h/10000).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -53,9 +55,17 @@ function dropOrphans(s:Sketch){const segs=segments(s);s.openings=s.openings.filt
 const FONT='Arial, Helvetica, sans-serif';
 /** Brandraum: ruhiges Pastell-Orange (Füllung) und dunkles Orange für die Schrift. */
 export const FIRE_FILL='#fbe7d8',FIRE_TEXT='#8a3f10';
-/** SVG der Skizze: Räume und Wände mit Wandstärke, Türen (Aufschlag) und Fenster, Raumname mit Fläche, freier Text. */
+/** Objekte (ab 2.10.0): hellgraue Fläche, dünner dunkler Umriss, Name in der Form (einzeilig, gekürzt; hochkant senkrecht). */
+export const OBJECT_FILL='#e6e6e6',OBJECT_STROKE='#555555';
+function objectSVG(o:PlanObject){
+  const cx=r2(o.x+o.w/2),cy=r2(o.y+o.h/2),form=o.round?`<ellipse cx="${cx}" cy="${cy}" rx="${r2(o.w/2)}" ry="${r2(o.h/2)}"`:`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"`;
+  const {size:fs,text,vertical}=objectFit(o);
+  return `${form} fill="${OBJECT_FILL}" stroke="${OBJECT_STROKE}" stroke-width="3"/>`+(text?`<text x="${cx}" y="${r2(cy+fs*.35)}"${vertical?` transform="rotate(-90 ${cx} ${cy})"`:''} font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(text)}</text>`:'');
+}
+/** SVG der Skizze: Räume, Objekte (unter den Wandlinien), Wände mit Wandstärke, Türen (Aufschlag) und Fenster, Raumname mit Fläche, freier Text. */
 export function sketchSVG(s:Sketch){
   const fills=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.fire?FIRE_FILL:'#ffffff'}"/>`).join('');
+  const objects=(s.objects||[]).map(objectSVG).join('');
   const walls=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#1f1f1f" stroke-width="${WALL}" stroke-linejoin="miter"/>`).join('')
     +s.walls.map(w=>`<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="#1f1f1f" stroke-width="${WALL}" stroke-linecap="square"/>`).join('');
   const openings=s.openings.map(o=>{const h=o.w/2,gap=`<rect x="${-h}" y="${-WALL}" width="${o.w}" height="${WALL*2}" fill="#ffffff"/>`;
@@ -67,7 +77,7 @@ export function sketchSVG(s:Sketch){
       :s.schematic?'':`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+fs*1.05}" font-family="${FONT}" font-size="${sub}" text-anchor="middle" fill="#666666">${area(r)} m²</text>`;
     return `<text x="${r.x+r.w/2}" y="${r.y+r.h/2}" font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(r.name)}</text>${second}`;}).join('');
   const texts=s.texts.map(t=>`<text x="${t.x}" y="${t.y+t.size*.35}" font-family="${FONT}" font-size="${t.size}" text-anchor="middle" fill="#2b2b2b">${esc(t.text)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="${s.width}" height="${s.height}" fill="#ffffff"/>${fills}${walls}${openings}${names}${texts}${s.schematic?stamp(s):''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="${s.width}" height="${s.height}" fill="#ffffff"/>${fills}${objects}${walls}${openings}${names}${texts}${s.schematic?stamp(s):''}</svg>`;
 }
 /** Stempel unten rechts: „SKIZZE – NICHT MASSSTÄBLICH“. */
 export const STAMP_TEXT='SKIZZE – NICHT MASSSTÄBLICH';
@@ -175,11 +185,12 @@ export function addText(s:Sketch,p:Point,text='Text'):SketchText{if(s.texts.leng
 export function moveText(s:Sketch,id:string,dx:number,dy:number,from:SketchText){const t=s.texts.find(x=>x.id===id);if(!t)return;t.x=Math.max(0,Math.min(s.width,snap(from.x+dx)));t.y=Math.max(0,Math.min(s.height,snap(from.y+dy)));}
 
 /* ---------- Auswahl ---------- */
-export type SketchKind='room'|'wall'|'opening'|'text';
-/** Element unter dem Punkt: Öffnungen, Texte, Wände, dann Räume (zuletzt gezeichnete zuerst). */
+export type SketchKind='room'|'wall'|'opening'|'text'|'object';
+/** Element unter dem Punkt: Öffnungen, Texte, Objekte (liegen über den Räumen), Wände, dann Räume (zuletzt gezeichnete zuerst). */
 export function hit(s:Sketch,p:Point,tol=20):{type:SketchKind;id:string}|null{
   for(const o of s.openings){const r=-o.a*Math.PI/180,dx=p.x-o.x,dy=p.y-o.y,lx=dx*Math.cos(r)-dy*Math.sin(r),ly=dx*Math.sin(r)+dy*Math.cos(r);if(Math.abs(lx)<=o.w/2&&Math.abs(ly)<tol)return {type:'opening',id:o.id};}
   for(const t of s.texts){const hw=Math.max(tol,t.size*.3*t.text.length),hh=Math.max(tol,t.size*.6);if(Math.abs(p.x-t.x)<=hw&&Math.abs(p.y-t.y)<=hh)return {type:'text',id:t.id};}
+  const obj=objectAt(s.objects,p);if(obj)return {type:'object',id:obj.id};
   for(const w of s.walls)if(project({...w,owner:w.id},p).d<Math.max(tol,WALL))return {type:'wall',id:w.id};
   for(let i=s.rooms.length-1;i>=0;i--){const r=s.rooms[i];if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)return {type:'room',id:r.id};}
   return null;
@@ -187,8 +198,8 @@ export function hit(s:Sketch,p:Point,tol=20):{type:SketchKind;id:string}|null{
 
 /* ---------- Zeichenfläche ---------- */
 function extent(s:Sketch){
-  const xs=[...s.rooms.flatMap(r=>[r.x,r.x+r.w]),...s.walls.flatMap(w=>[w.x1,w.x2]),...s.texts.flatMap(t=>[t.x-t.size*.3*t.text.length,t.x+t.size*.3*t.text.length])];
-  const ys=[...s.rooms.flatMap(r=>[r.y,r.y+r.h]),...s.walls.flatMap(w=>[w.y1,w.y2]),...s.texts.flatMap(t=>[t.y-t.size,t.y+t.size])];
+  const xs=[...s.rooms.flatMap(r=>[r.x,r.x+r.w]),...s.walls.flatMap(w=>[w.x1,w.x2]),...s.texts.flatMap(t=>[t.x-t.size*.3*t.text.length,t.x+t.size*.3*t.text.length]),...(s.objects||[]).flatMap(o=>[o.x,o.x+o.w])];
+  const ys=[...s.rooms.flatMap(r=>[r.y,r.y+r.h]),...s.walls.flatMap(w=>[w.y1,w.y2]),...s.texts.flatMap(t=>[t.y-t.size,t.y+t.size]),...(s.objects||[]).flatMap(o=>[o.y,o.y+o.h])];
   return xs.length?{x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)}:null;
 }
 /** Zeichenfläche ändern: nur so klein, dass alles darauf passt. */
@@ -200,7 +211,7 @@ export function resizeCanvas(s:Sketch,w:number,h:number){
 export function trimSketch(s:Sketch,margin=100):{sketch:Sketch;dx:number;dy:number}{
   const e=extent(s);if(!e)return {sketch:cloneSketch(s),dx:0,dy:0};
   const x0=Math.max(0,snap(e.x0-margin)),y0=Math.max(0,snap(e.y0-margin)),x1=snap(e.x1+margin),y1=snap(e.y1+margin);
-  const t=cloneSketch(s);t.rooms.forEach(r=>{r.x-=x0;r.y-=y0;});t.walls.forEach(w=>{w.x1-=x0;w.x2-=x0;w.y1-=y0;w.y2-=y0;});t.openings.forEach(o=>{o.x=r2(o.x-x0);o.y=r2(o.y-y0);});t.texts.forEach(x=>{x.x-=x0;x.y-=y0;});
+  const t=cloneSketch(s);t.rooms.forEach(r=>{r.x-=x0;r.y-=y0;});t.walls.forEach(w=>{w.x1-=x0;w.x2-=x0;w.y1-=y0;w.y2-=y0;});t.openings.forEach(o=>{o.x=r2(o.x-x0);o.y=r2(o.y-y0);});t.texts.forEach(x=>{x.x-=x0;x.y-=y0;});t.objects?.forEach(o=>{o.x-=x0;o.y-=y0;});
   t.width=Math.min(MAX_SIZE,Math.max(MIN_ROOM*4,x1-x0));t.height=Math.min(MAX_SIZE,Math.max(MIN_ROOM*4,y1-y0));
   return {sketch:t,dx:x0,dy:y0};
 }
@@ -208,8 +219,9 @@ export function trimSketch(s:Sketch,margin=100):{sketch:Sketch;dx:number;dy:numb
 export function extendSketch(s:Sketch,extra=800){const t=cloneSketch(s),e=extent(t);if(e){t.width=Math.min(MAX_SIZE,Math.max(t.width,Math.ceil(e.x1+extra)));t.height=Math.min(MAX_SIZE,Math.max(t.height,Math.ceil(e.y1+extra)));}return t;}
 
 /* ---------- Projektdatei ---------- */
-/** Skizze aus einer Projektdatei prüfen (Zahlen, Grenzen, Kennungen, Texte). schrift: Projektformat 8 – eigene Schrift der Raumnamen erlaubt. */
-export function validateSketch(raw:unknown,schrift=false):Sketch{
+/** Skizze aus einer Projektdatei prüfen (Zahlen, Grenzen, Kennungen, Texte). schrift: Projektformat 8 – eigene Schrift der Raumnamen erlaubt.
+ *  objekte: Projektformat 9 – Objekte erlaubt (streng geprüft; ein leeres Feld fällt weg). */
+export function validateSketch(raw:unknown,schrift=false,objekte=false):Sketch{
   const bad=():never=>{throw Error('Ungültige Skizze in der Projektdatei.');};
   const o=raw as Sketch;if(!o||typeof o!=='object')bad();
   for(const k of ['rooms','walls','openings','texts'] as const)if(!Array.isArray(o[k]))bad();
@@ -223,7 +235,9 @@ export function validateSketch(raw:unknown,schrift=false):Sketch{
   const openings=o.openings.map(x=>{if(!x||!id(x.id)||(x.kind!=='door'&&x.kind!=='window')||(x.side!==1&&x.side!==-1)||!num(x.x,0,W)||!num(x.y,0,H)||!num(x.a,-360,360)||!num(x.w,10,1000))bad();return {id:x.id,kind:x.kind,x:x.x,y:x.y,a:x.a,w:x.w,side:x.side};});
   const texts=o.texts.map(t=>{if(!t||!id(t.id)||typeof t.text!=='string'||!t.text.trim()||t.text.length>80||!num(t.x,0,W)||!num(t.y,0,H)||!num(t.size,8,200))bad();return {id:t.id,x:t.x,y:t.y,text:t.text,size:t.size};});
   if(o.schematic!==undefined&&o.schematic!==true)bad();
-  return {width:W,height:H,rooms,walls,openings,texts,...(o.schematic?{schematic:true as const}:{})};
+  let objects:PlanObject[]|undefined;
+  if(o.objects!==undefined){if(!objekte)throw Error(OBJECTS_FORMAT);objects=validateObjects(o.objects,W,H,MIN_OBJECT,bad);}
+  return {width:W,height:H,rooms,walls,openings,texts,...(o.schematic?{schematic:true as const}:{}),...objectsField(objects)};
 }
 
 /* ---------- Schnellskizze (ab 1.41, abschaltbar) ----------

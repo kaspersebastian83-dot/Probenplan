@@ -116,6 +116,21 @@ for(const engine of engines){
    await page.locator('#project-file').setInputFiles({name:'bad.probenplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
    await page.locator('#toast.error',{hasText:'Skizze'}).waitFor();
   });
+  await check(`${engine}: Objekte (2.10.0): Planbild einer Skizze enthält den Objektnamen; Objekte unter Format 9 werden abgewiesen`,async()=>{
+   const file=await downloadedProject(page);file.plan.sketch.objects=[{id:'o1',name:'Schaltschrank 2',x:150,y:150,w:300,h:80},{id:'o2',name:'Tank',x:250,y:300,w:100,h:100,round:true}];
+   const zu=structuredClone(file);zu.version=8;
+   await page.locator('#project-file').setInputFiles({name:'z.probenplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(zu))});
+   await page.locator('#toast.error',{hasText:'Objekte benötigen Projektformat 9'}).waitFor();
+   file.version=9;await page.locator('#project-file').setInputFiles({name:'o.probenplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file))});await page.locator('#replace-yes').click();
+   await page.waitForFunction(()=>!document.querySelector('#replace-dialog[open]'));
+   // In der Skizze ein weiteres Objekt aufziehen: das Planbild entsteht neu aus der Skizze – mit allen Objekten
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();
+   await page.locator('[data-sketch-tool="object"]').click();await drag(page,[150,620],[450,700]);await page.waitForFunction(()=>document.activeElement?.id==='sketch-obj-name');
+   await page.locator('#sketch-obj-name').fill('Regal');await page.keyboard.press('Enter');await page.locator('#sketch-done').click();
+   const s=await savedProject(page),svg=Buffer.from(s.plan.data.split(',')[1],'base64').toString('utf8');
+   assert.equal(s.version,9);assert.equal(s.plan.sketch.objects.length,3);assert.match(svg,/>Schaltschrank 2</);assert.match(svg,/>Regal</);assert.match(svg,/<ellipse /);
+   assert.ok(svg.indexOf('Schaltschrank 2')<svg.indexOf('stroke-width="12"'),'Objekte unter den Wandlinien');
+  });
   await check(`${engine}: „＋ Skizze“ legt einen weiteren Plan an`,async()=>{
    await pk.schritt(page,1);await page.locator('#sheet-sketch').click();await page.locator('#sketch-actions').waitFor();
    const s=await savedProject(page);assert.equal(s.sheets.length,2);assert.deepEqual(s.plan.sketch.rooms,[]);assert.deepEqual(s.plan.sketch.walls,[]);
