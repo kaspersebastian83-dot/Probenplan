@@ -102,7 +102,7 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
   {const x=L.legend.x+PAD;let y=L.legend.y+PAD+fs*1.2;text('Legende',x,y,fs*1.15,{bold:true});y+=fs*1.9;
     const r=fs*.55;ctx.lineWidth=fs*.13*k;ctx.strokeStyle='#17665e';ctx.beginPath();ctx.arc((x+r)*k,(y-fs*.35)*k,r*k,0,2*Math.PI);ctx.stroke();text('P · Probenahmestelle',x+fs*2,y,fs*.9);y+=fs*1.7;
     {const cx=x+r,cy=y-fs*.35,f=ctx.fillStyle;ctx.fillStyle=FIRE_RED;ctx.fill(new Path2D(starPath(cx*k,cy*k,r*1.35*k)));ctx.fillStyle=f;}text('Brandherd',x+fs*2,y,fs*.9);y+=fs*.6;
-    if(hasLegendEntries(p,rated)){const legend=legendLayout(p,(L.legend.w-2*PAD)*k,fs*k,rated);drawLegend(ctx,legend,x*k,y*k);}
+    if(hasLegendEntries(p,rated)){const legend=legendLayout(p,(L.legend.w-2*PAD)*k,fs*k,rated);drawLegend(ctx,legend,x*k,y*k,legend.title!=='Legende');}   // „Legende“ steht schon darüber – nicht zweimal
     // Vorläufiger Prüfbericht: „VORLÄUFIG“ steht immer im Schriftfeld; der ausführliche Hinweis unten in der Legende, wenn dort Platz frei ist
     // (die Aufteilung des Blatts – und damit der Maßstab – ändert sich dadurch nicht)
     const v=vorlaeufigHinweis(p,rated);

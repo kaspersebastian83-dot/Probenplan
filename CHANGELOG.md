@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.10.1 – 3. Dezember 2026 · Kleinigkeiten aus dem Durchklicken (Spektron-Sweep vom 30.11.)
+
+- **Probendetails in ②:** „Probenahme: 2026-10-08“ steht jetzt deutsch als „Probenahme: 08.10.2026“.
+- **PDF-Plan:** Die Legende im Druckblatt trug „Legende“ zweimal untereinander (Kopf des Blatts und Kopf der Ergebnis-/Probenarten-Legende). Jetzt einmal; „Ergebnisse“ bzw. „Flächenkennzeichnung“ bleiben als Überschrift stehen.
+- **„Laborproben prüfen“:** Das Fenster ist etwas breiter (1240 statt 1150 px), damit die Spalte „Reihenfolge“ mit ↑↓ und „Entfernen“ ohne waagerechtes Scrollen sichtbar ist.
+- Kein Dateiformat geändert.
+
 ## 2.10.0 – 3. Dezember 2026 · Objekte: Geräte und Einbauten in Skizze und Nachzeichnung (Projektformat 9)
 
 Plan: `claude/plankit-objekte-plan.md` im Spektron-Projekt (verbindlich Abschnitt 1, 5 und 12 – Bastis Entscheidungen vom 03.12.2026), Bau-Prompt `claude/plankit-objekte-bau-prompt.md`. Anlass: ein Technikraum mit Notstromaggregaten, Lüftungskanal, Kabeltrassen und Schaltschränken – „Wischprobe am Schaltschrank 2“ sagt auf einem Plan mit vier Wänden nichts.
