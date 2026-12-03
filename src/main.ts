@@ -1181,11 +1181,10 @@ document.querySelector('.topbar')!.insertAdjacentHTML('afterend','<div id="proje
 let resultkitStand:{folder:ProjectFolder;e:Ergebnisse}|null=null;
 /* ---------- 2.9.0: bleibender Hinweis „Anlage Probenahme neu ausgeben“ (anlage-stand.ts) ----------
    Je Gruppe (ohne Termin · Ortstermin · alle Termine) die neueste eigene Anlage in „Mitteilungen“; ihr Prüfprotokoll nennt die
-   Laborbericht-Dateien mit SHA-256. Fehlt darin ein Bericht, aus dem die Proben der Gruppe heute Werte haben → Zeile in ③.
-   Nur lesen; Zwischenspeicher je Datei (Name, Größe, Zeit), damit Fokus und Änderungen nichts neu einlesen. */
+   Laborbericht-Dateien. Fehlt darin ein Bericht, aus dem die Proben der Gruppe heute Werte haben → Zeile in ③.
+   Nur lesen; Zwischenspeicher je Anlage (Name, Größe, Zeit), damit Fokus und Änderungen nichts neu einlesen. */
 let anlagenVeraltet:Veraltet[]=[],anlagenLauf=0,anlagenTimer=0;
-const anlageCache=new Map<string,Quelle[]|null>(),berichtSha=new Map<string,string>();
-async function shaHex(data:ArrayBuffer){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(n=>n.toString(16).padStart(2,'0')).join('');}
+const anlageCache=new Map<string,Quelle[]|null>();
 async function anlagenPruefen():Promise<Veraltet[]>{
   const lauf=++anlagenLauf,f=folder,p=project;let out:Veraltet[]=[];
   if(f&&p)try{
@@ -1198,12 +1197,8 @@ async function anlagenPruefen():Promise<Veraltet[]>{
         const file=await (h as FileSystemFileHandle).getFile(),alt=neueste.get(n.gruppe);
         if(!alt||file.lastModified>alt.file.lastModified||file.lastModified===alt.file.lastModified&&(n.datum>alt.n.datum||n.datum===alt.n.datum&&n.folge>alt.n.folge))neueste.set(n.gruppe,{name:h.name,file,n});
       }
-      const lab=neueste.size?await findSubdir(f.dir,LABOR):null;
       for(const [gruppe,a] of [...neueste].sort((x,y)=>x[0].localeCompare(y[0]))){
-        const heute:Quelle[]=[];
-        for(const name of erwarteteBerichte(p,gruppe,l=>tage.get(l)||'')){const file=lab?await fileInfo(lab,name):null;if(!file){heute.push({name,sha:''});continue;}   // Bericht gerade nicht im Ordner: nur der Name zählt
-          const k=`${name}|${file.size}|${file.lastModified}`;let s=berichtSha.get(k);if(!s){s=await shaHex(await file.arrayBuffer());berichtSha.set(k,s);}heute.push({name,sha:s});}
-        if(!heute.length)continue;
+        const heute=erwarteteBerichte(p,gruppe,l=>tage.get(l)||'');if(!heute.length)continue;
         const k=`${a.name}|${a.file.size}|${a.file.lastModified}`;let q=anlageCache.get(k);if(q===undefined){q=await anlageLesen(a.file);anlageCache.set(k,q);}
         if(q&&fehlendeBerichte(heute,q).length)out.push({datei:a.name,gespeichert:a.file.lastModified,gruppe,ohneWerte:!q.length});   // q=null: keine lesbare PlanKit-Anlage → nie ein Hinweis
       }

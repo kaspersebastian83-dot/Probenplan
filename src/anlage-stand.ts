@@ -1,8 +1,8 @@
 // 2.9.0 · Bleibender Hinweis „Anlage Probenahme neu ausgeben“.
 // Ob eine gespeicherte Word-Anlage Probenahme den heutigen Laborstand zeigt, steht in ihr selbst: Das Prüfprotokoll
 // („4. Prüfprotokoll und Herkunftsnachweis“ › „Quelldateien“) nennt jede verwendete Laborbericht-Datei mit SHA-256 – ohne Werte keine.
-// PlanKit liest nur seine eigene Anlage (Dateien werden nie geschrieben) und vergleicht mit den Berichten, aus denen die Proben
-// dieses Termins heute ihre Werte haben. Kein neues Feld in der .probenplan, keine Dateizeiten – automatisches Speichern stört nicht.
+// PlanKit liest nur seine eigene Anlage (Dateien werden nie geschrieben) und vergleicht mit den Berichtsdateien (Namen), aus denen die
+// Proben dieses Termins heute ihre Werte haben. Kein neues Feld in der .probenplan, keine Dateizeiten – automatisches Speichern stört nicht.
 import {allMarkers,type Project} from './model';
 
 export interface Quelle {name:string;sha:string}
@@ -65,11 +65,13 @@ export function erwarteteBerichte(p:Project,gruppe:string,tag:(label:string)=>st
  for(const o of p.labReports||[])if(ids.has(o.id))for(const n of [o.sources?.xml,o.sources?.pdf])if(n)namen.set(n.toLowerCase(),n);
  return [...namen.values()];
 }
-/** Veraltet, wenn eine heute verwendete Berichtsdatei in der Anlage fehlt oder dort eine andere Prüfsumme hat.
- *  sha '' (Datei liegt gerade nicht im Ordner): nur der Name zählt. Mehr Berichte in der Anlage (z. B. frühere Termine grau) zählen nicht. */
-export function fehlendeBerichte(heute:Quelle[],inAnlage:Quelle[]):Quelle[]{
- const a=new Map(inAnlage.map(q=>[q.name.toLowerCase(),q.sha.toLowerCase()]));
- return heute.filter(q=>{const s=a.get(q.name.toLowerCase());return s===undefined||!!q.sha&&s!==q.sha.toLowerCase();});
+/** Veraltet, wenn eine Berichtsdatei, aus der die Proben heute ihre Werte haben, in der Anlage fehlt. Verglichen wird der Name
+ *  (so steht die Herkunft in der .probenplan): ein neuer oder berichtigter Bericht kommt aus ResultKit immer unter neuem Namen
+ *  („… (2)“). Die Prüfsumme bleibt außen vor – eine von Hand ersetzte Datei ändert die Werte im Plan nicht, eine neue Anlage
+ *  würde sie also auch nicht zeigen. Mehr Berichte in der Anlage (z. B. frühere Termine grau) zählen nicht. */
+export function fehlendeBerichte(heute:string[],inAnlage:Quelle[]):string[]{
+ const a=new Set(inAnlage.map(q=>q.name.toLowerCase()));
+ return heute.filter(n=>!a.has(n.toLowerCase()));
 }
 
 export interface Veraltet {datei:string;gespeichert:number;gruppe:string;ohneWerte:boolean}

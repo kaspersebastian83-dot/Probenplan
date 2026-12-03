@@ -70,14 +70,13 @@ await ok('erwartete Berichte: nur Proben mit Werten, je Termin-Gruppe (gesetzte 
  assert.deepEqual(erwarteteBerichte(p,'2026-08-20',l=>tag[l]),['AR-2.xml'],'Termin 2 inkl. offener P4');
  p.markers.forEach(m=>{if(m.lab)m.lab={ref:m.lab.ref,desc:'x',reportId:'lk'};});p.pending=[];assert.deepEqual(erwarteteBerichte(p,'',()=>''),[],'nur LabelKit → nichts zu vergleichen');
 });
-await ok('Vergleich: fehlt oder andere Prüfsumme → veraltet; zusätzliche Berichte in der Anlage zählen nicht',()=>{
- const heute=[{name:'AR-1.xml',sha:SHA1}];
- assert.deepEqual(fehlendeBerichte(heute,[]),heute,'Anlage ohne Werte');
- assert.deepEqual(fehlendeBerichte(heute,[{name:'ar-1.XML',sha:SHA1.toUpperCase()}]),[],'gleich (Groß/klein egal)');
- assert.deepEqual(fehlendeBerichte(heute,[{name:'AR-1.xml',sha:SHA2}]),heute,'berichtigter Bericht unter gleichem Namen');
- assert.deepEqual(fehlendeBerichte(heute,[{name:'AR-1.xml',sha:SHA1},{name:'AR-0.xml',sha:SHA2}]),[],'frühere Termine grau in der Anlage');
- assert.deepEqual(fehlendeBerichte([{name:'AR-1.xml',sha:''}],[{name:'AR-1.xml',sha:'nicht gefunden'}]),[],'Datei fehlt im Ordner: Name genügt');
- assert.deepEqual(fehlendeBerichte([{name:'AR-1.xml',sha:''}],[]),[{name:'AR-1.xml',sha:''}],'Datei fehlt, Anlage ohne Werte → veraltet');
+await ok('Vergleich nach Namen: fehlt → veraltet; zweiter/berichtigter Bericht (neuer Name) → veraltet; zusätzliche Berichte zählen nicht',()=>{
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml'],[]),['AR-1.xml'],'Anlage ohne Werte');
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml'],[{name:'ar-1.XML',sha:SHA1}]),[],'gleich (Groß/klein egal)');
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml','AR-1 (2).xml'],[{name:'AR-1.xml',sha:SHA1}]),['AR-1 (2).xml'],'berichtigter Bericht aus ResultKit („… (2)“)');
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml'],[{name:'AR-1.xml',sha:SHA2}]),[],'von Hand ersetzte Datei: Plan hat dieselben Werte → kein Hinweis');
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml'],[{name:'AR-1.xml',sha:SHA1},{name:'AR-0.xml',sha:SHA2}]),[],'frühere Termine grau in der Anlage');
+ assert.deepEqual(fehlendeBerichte(['AR-1.xml'],[{name:'AR-1.xml',sha:'nicht gefunden'}]),[],'Datei fehlte beim Erstellen: Name genügt');
 });
 await ok('Wortlaut der Zeile',()=>{
  const t=new Date(2026,11,1,10).getTime();
