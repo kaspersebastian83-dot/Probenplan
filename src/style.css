@@ -25,3 +25,5 @@
 .lab-resultkit-link{margin:12px 0 0}
 /* B4 (Audit Lauf 2): Beschreibung am Punkt weicht ab – Zeile gelb, nicht im Sammelknopf */
 #lab-review tr.lab-desc-anders td{background:#fff4dc}
+/* 2.8.0: Dialog „Laborproben prüfen“ – Ergebnisse für schon gesetzte Punkte */
+#lab-review .lab-einfaerben{margin:6px 0 10px;padding:8px 12px;border-left:3px solid var(--kit-accent,#3f7cc0);background:#eef4fb;font-weight:600}
