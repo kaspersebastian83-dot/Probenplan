@@ -80,6 +80,12 @@ for(const engine of engines){
    await tap(page,860,1160);assert.match(await page.locator('#sketch-obj-titel').textContent(),/Objekt gewählt/);assert.equal(await page.locator('#sketch-obj-name').inputValue(),'Tank');
    await tap(page,700,1300);assert.ok(await page.locator('#sketch-room-fields').isVisible(),'Raum');assert.equal(await page.locator('#sketch-obj-fields').isVisible(),false);
   });
+  await check(`${engine}: Skizze – Name eintippen und gleich ein anderes Objekt antippen: der Name bleibt am ersten Objekt`,async()=>{
+   await tap(page,860,1160);await page.locator('#sketch-obj-name').fill('Tank A');await tap(page,1100,1150);
+   const o=(await sk()).objects;assert.equal(o.find(x=>x.w===120).name,'Tank A');assert.equal(o.find(x=>x.w===200).name,'','das zweite Objekt bleibt ohne Namen');
+   assert.equal(await page.locator('#sketch-obj-name').inputValue(),'');await page.keyboard.press('Control+z');assert.equal((await sk()).objects.find(x=>x.w===120).name,'Tank');
+   await tap(page,700,1300);   // Raum wählen (Esc im nächsten Schritt hebt die Auswahl auf, statt die Skizze zu schließen)
+  });
   let skizzenDatei;
   await check(`${engine}: Skizze fertig – Planbild enthält Objekte (unter den Wänden), Zuschnitt schneidet nichts ab und nimmt Objekte mit`,async()=>{
    await page.keyboard.press('Escape');await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});

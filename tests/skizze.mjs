@@ -123,10 +123,12 @@ for(const engine of engines){
    await page.locator('#toast.error',{hasText:'Objekte benötigen Projektformat 9'}).waitFor();
    file.version=9;await page.locator('#project-file').setInputFiles({name:'o.probenplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file))});await page.locator('#replace-yes').click();
    await page.waitForFunction(()=>!document.querySelector('#replace-dialog[open]'));
-   // „Skizze“ öffnen und unverändert schließen: das Planbild entsteht neu aus der Skizze – mit Objekten
-   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.locator('#sketch-done').click();
+   // In der Skizze ein weiteres Objekt aufziehen: das Planbild entsteht neu aus der Skizze – mit allen Objekten
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();
+   await page.locator('[data-sketch-tool="object"]').click();await drag(page,[150,620],[450,700]);await page.waitForFunction(()=>document.activeElement?.id==='sketch-obj-name');
+   await page.locator('#sketch-obj-name').fill('Regal');await page.keyboard.press('Enter');await page.locator('#sketch-done').click();
    const s=await savedProject(page),svg=Buffer.from(s.plan.data.split(',')[1],'base64').toString('utf8');
-   assert.equal(s.version,9);assert.equal(s.plan.sketch.objects.length,2);assert.match(svg,/>Schaltschrank 2</);assert.match(svg,/<ellipse /);
+   assert.equal(s.version,9);assert.equal(s.plan.sketch.objects.length,3);assert.match(svg,/>Schaltschrank 2</);assert.match(svg,/>Regal</);assert.match(svg,/<ellipse /);
    assert.ok(svg.indexOf('Schaltschrank 2')<svg.indexOf('stroke-width="12"'),'Objekte unter den Wandlinien');
   });
   await check(`${engine}: „＋ Skizze“ legt einen weiteren Plan an`,async()=>{

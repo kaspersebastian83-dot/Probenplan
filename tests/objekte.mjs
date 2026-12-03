@@ -151,3 +151,18 @@ check('Skizze zeichnet Objekte: nach den Raumflächen, vor den Wänden; ohne Obj
   assert.doesNotMatch(svg,/m²<\/text><text[^>]*>Notstrom/,'kein Maß am Objekt');
   const esc=S.sketchSVG({...skizze(),objects:[obj('x','<Tank & Co>',100,100,600,100)]});assert.match(esc,/&lt;Tank &amp; Co&gt;/);
 });
+check('Review: Zuschnitt bis 0,01 in ein Objekt nach Größe am Griff – die gespeicherte Nachzeichnung öffnet weiter',()=>{
+  const pl={name:'x.png',width:1234.5678,height:800,data:'',vector:false},min=O.minObjectTrace(pl),id=v=>v,r=v=>Math.round(v*100)/100;
+  const o=obj('t','Kabeltrasse',100,300,200,40);O.resizeObject(o,200,min-5,pl.width,pl.height,min,id,id,r);assert.ok(o.h>=min-1e-9,`Griff rundet nie unter die Mindestgröße (${o.h} ≥ ${min})`);
+  const p=createProject(pl);p.plan.trace={rooms:[],walls:[],openings:[],objects:[o]};p.version=9;
+  cropProject(p,{x:0,y:300.008,width:pl.width,height:500-0.008});
+  assert.equal(T.validateTrace(JSON.parse(JSON.stringify(p.plan.trace)),p.plan,true).objects.length,1,'Datei öffnet');
+});
+check('Review: schmales Objekt an einer Wand lässt sich in der Skizze aufziehen (Kanten rasten nicht beide an dieselbe Wand)',()=>{
+  const s={width:2500,height:1800,rooms:[{id:'r',name:'A',x:100,y:100,w:1200,h:800}],walls:[],openings:[],texts:[]},e=S.edges(s);
+  const o=O.objectFrom({x:102,y:300},{x:124,y:700},s.width,s.height,20,false,v=>S.snapTo(v,e.xs),v=>S.snapTo(v,e.ys),v=>v,S.snap);
+  assert.ok(o,'nicht „zu klein“');assert.equal(o.x,100,'an der Wand');assert.equal(o.w,20);
+  const r=O.objectFrom({x:1276,y:300},{x:1298,y:700},s.width,s.height,20,false,v=>S.snapTo(v,e.xs),v=>S.snapTo(v,e.ys),v=>v,S.snap);
+  assert.ok(r);assert.equal(r.x+r.w,1300,'rechte Wand');assert.equal(r.w,20);
+  assert.equal(O.objectFrom({x:102,y:300},{x:115,y:700},s.width,s.height,20,false,v=>S.snapTo(v,e.xs),v=>S.snapTo(v,e.ys),v=>v,S.snap),null,'wirklich zu schmal bleibt zu klein');
+});

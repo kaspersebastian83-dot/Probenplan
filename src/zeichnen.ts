@@ -4,7 +4,7 @@
    Zeiger, Auswahl, Tasten und „je Aktion ein Rückgängig-Schritt“ sind gemeinsam; was sich unterscheidet, steht an der Stelle als Zweig.
    main.ts reicht über „Wirt“ nur das hinein, was der Editor von der Karte braucht (Projekt, Kamera, Sperre, Zeichenfläche). */
 import type {SketchOpening} from './sketch';
-import {ROOM_SIZES,edges,snapTo,extendSketch,trimSketch,addOpening,addRoom,addText,addWall,cloneSketch,hit,meters,moveRoom,moveText,moveWall,openingAt,removeRoom,removeWall,resizeCanvas,resizeRoom,roomFrom,setOpeningWidth,setWallLength,sketchPlan,sketchSVG,wallFrom,wallLength,parseRoomList,roomsFromList,quickSketchOn,setQuickSketch,TEXT_SIZES,type Sketch,type SketchKind,type SketchRoom,type SketchText,type SketchWall} from './sketch';
+import {ROOM_SIZES,edges,snap,snapTo,extendSketch,trimSketch,addOpening,addRoom,addText,addWall,cloneSketch,hit,meters,moveRoom,moveText,moveWall,openingAt,removeRoom,removeWall,resizeCanvas,resizeRoom,roomFrom,setOpeningWidth,setWallLength,sketchPlan,sketchSVG,wallFrom,wallLength,parseRoomList,roomsFromList,quickSketchOn,setQuickSketch,TEXT_SIZES,type Sketch,type SketchKind,type SketchRoom,type SketchText,type SketchWall} from './sketch';
 import {escape,type Plan,type Point,type Project} from './model';
 import {addObject,duplicateObject,objectAt,merkeObjektname,objektnamenVorschlaege,minObjectTrace,moveObject,objectFrom,objectLabel,objectNameClean,resizeObject,setObjectRound,MIN_OBJECT,type PlanObject} from './objekte';
 import {addTraceOpening,addTraceRoom,addTraceWall,cloneTrace,joinTraceRoom,moveTraceOpening,moveTraceOpeningEnd,moveTraceRoom,moveTraceWall,moveTraceWallEnd,openingEnds,probenAbgleich,raeumeUebernehmen,rectAt,rectAtOutside,releaseDetached,mainRoom,removeTraceOpening,removeTraceRoom,removeTraceWall,renameTraceRoom,resizeTraceRoom,roomParts,setChecked,setTraceFire,traceLeer,nichtsZuPruefen,traceHit,traceOpeningOn,traceRoomAt,traceRoomFrom,traceEdges,snapEdge,traceSegments,traceSegNear,traceWallFrom,unjoinTraceRoom,type Trace,type TraceRoom,type TraceSeg} from './trace';
@@ -51,7 +51,7 @@ export function traceBild(t:Trace,k:number,umriss:boolean):string{
   // Tür: weiße Lücke mit zwei Endstrichen. Fenster: weiße Lücke mit Mittellinie.
   for(const o of t.openings){const h=o.w/2;out+=`<g data-trace-opening="${o.kind}" data-id="${o.id}" transform="translate(${o.x} ${o.y}) rotate(${o.a})"><rect x="${-h}" y="${-k*4.5}" width="${o.w}" height="${k*9}" fill="#fff" stroke="${BLAU}" stroke-width="${k*1.5}"/>${o.kind==='window'?`<line x1="${-h}" y1="0" x2="${h}" y2="0" stroke="${BLAU}" stroke-width="${k*1.5}"/>`:`<path d="M${-h} ${-k*7}V${k*7}M${h} ${-k*7}V${k*7}" stroke="${BLAU}" stroke-width="${k*2.5}" fill="none"/>`}</g>`;}
   // Objekte (ab 2.10.0): über den Wänden, unter den Raumnamen – grau, feste Bildschirmstärken, Name einzeilig und gekürzt (nur Bildschirm, in keiner Ausgabe)
-  for(const o of t.objects||[]){const cx=o.x+o.w/2,cy=o.y+o.h/2,{text:name,vertical}=objectLabel({...o,w:o.w/k,h:o.h/k},11,6.4);
+  for(const o of t.objects||[]){const cx=o.x+o.w/2,cy=o.y+o.h/2,l=objectLabel({...o,w:o.w/k,h:o.h/k},11,6.4),quer=(l.vertical?o.w:o.h)/k,name=quer>=12?l.text:'',vertical=l.vertical;   // zu schmal am Bildschirm: kein Name (er ragte heraus)
     out+=(o.round?`<ellipse data-trace-object="${o.id}" cx="${cx}" cy="${cy}" rx="${o.w/2}" ry="${o.h/2}"`:`<rect data-trace-object="${o.id}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"`)+` fill="${OBJ_FILL}" stroke="${OBJ_RAND}" stroke-width="${k*1.5}"/>`;
     if(name)out+=`<text x="${cx}" y="${cy+k*4}"${vertical?` transform="rotate(-90 ${cx} ${cy})"`:''} text-anchor="middle" font-family="Arial" font-weight="700" font-size="${k*11}" fill="#1f2a33">${escape(name)}</text>`;}
   for(const r of t.rooms)if(!r.joins){out+=text(r.x+r.w/2,r.y+r.h/2+k*4,r.name,13,r.fire?'#8a3f10':'#1f4f86');if(r.fire)out+=text(r.x+r.w/2,r.y+r.h/2+k*18,'Brandraum',10,'#8a3f10');}
@@ -202,7 +202,10 @@ $('sketch-list-make').onclick=()=>{const sk=sketching;if(!sk)return;const list=p
   if(!made)return;$<HTMLTextAreaElement>('sketch-list').value='';$('sketch-list-panel').hidden=true;renderSketch();fitBelow('sketch-actions');renderSketch();
   toast(`${made} ${made===1?'Raum':'Räume'} angelegt. Jetzt ziehen und anordnen – Räume rasten aneinander ein.`);};
 svg.addEventListener('pointerdown',e=>{
-  if(!sketching||!wirt.project||e.button>0)return;e.preventDefault();e.stopPropagation();const sk=sketching,pt=point(e),k=wirt.camera.width/Math.max(1,svg.clientWidth);
+  if(!sketching||!wirt.project||e.button>0)return;e.preventDefault();e.stopPropagation();
+  // Name eines Objekts: erst übernehmen (am noch gewählten Objekt), dann die Auswahl ändern – preventDefault ließe den Fokus sonst im Feld stehen
+  const feld=document.activeElement;if(feld instanceof HTMLInputElement&&/-obj-name$/.test(feld.id))feld.blur();
+  const sk=sketching,pt=point(e),k=wirt.camera.width/Math.max(1,svg.clientWidth);
   const base={id:e.pointerId,start:pt,screen:{x:e.clientX,y:e.clientY},moved:false};
   const nach=sk.ziel==='nachzeichnung';
   if(nach&&sk.pruefen){sk.drag={...base,kind:'pan',cam:{...wirt.camera}};svg.setPointerCapture(e.pointerId);return;}   // Prüfen: nur schauen
@@ -409,7 +412,7 @@ $('trace-ok').onclick=()=>{const sk=sketching,t=wirt.project?.plan.trace;if(!sk?
 const r2=(v:number)=>Math.round(v*100)/100,liste=(s:Sketch)=>s.objects??=[];
 /** Skizze: Zentimeter, Raster 10 cm, Kanten von Räumen und Wänden bis 25 cm (wie Räume), mindestens 20 cm. */
 const skizzenObjekt={
-  aus(s:Sketch,a:Point,b:Point){const e=edges(s);return objectFrom(a,b,s.width,s.height,MIN_OBJECT,letzteForm==='round',v=>snapTo(v,e.xs),v=>snapTo(v,e.ys),r2);},
+  aus(s:Sketch,a:Point,b:Point){const e=edges(s);return objectFrom(a,b,s.width,s.height,MIN_OBJECT,letzteForm==='round',v=>snapTo(v,e.xs),v=>snapTo(v,e.ys),r2,snap);},
   schieben(s:Sketch,from:PlanObject,dx:number,dy:number){const o=s.objects?.find(x=>x.id===from.id);if(!o)return;const e=edges(s);
     const achse=(list:number[])=>(v:number,size:number)=>{const a=snapTo(v,list),b=snapTo(v+size,list)-size;return Math.abs(a-v)<=Math.abs(b-v)?a:b;};
     moveObject(o,from,dx,dy,s.width,s.height,achse(e.xs),achse(e.ys),r2);},

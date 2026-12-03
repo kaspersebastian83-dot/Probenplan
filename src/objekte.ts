@@ -26,11 +26,21 @@ export function kreis(o:{x:number;y:number;w:number;h:number;round?:true},W:numb
   const d=o.x+lang<=W+.01&&o.y+lang<=H+.01?lang:kurz;o.w=runden(d);o.h=runden(d);
 }
 
-/** Objekt aus zwei Ecken. snap: Wert (x oder y) einrasten; min: Mindestgröße. null, wenn zu klein. */
-export function objectFrom(a:Point,b:Point,W:number,H:number,min:number,round:boolean,snapX:(v:number)=>number,snapY:(v:number)=>number,runden:(v:number)=>number):PlanObject|null{
-  const x0=Math.max(0,snapX(Math.min(a.x,b.x))),x1=Math.min(W,snapX(Math.max(a.x,b.x))),y0=Math.max(0,snapY(Math.min(a.y,b.y))),y1=Math.min(H,snapY(Math.max(a.y,b.y)));
-  const o:PlanObject={id:uid(),name:'',x:runden(x0),y:runden(y0),w:runden(x1-x0),h:runden(y1-y0),...(round?{round:true as const}:{})};
-  if(o.w<min-1e-9||o.h<min-1e-9)return null;kreis(o,W,H,runden);return o;
+/** Gerundete Größe nie unter der Mindestgröße (Rundung auf 0,01 nach oben, wo nötig) – sonst wiese die Prüfung beim Öffnen die Datei ab. */
+const nichtUnter=(v:number,min:number,runden:(v:number)=>number)=>{const r=runden(v);return r<min-1e-9?Math.ceil(min*100-1e-6)/100:r;};
+/** Eine Achse aufziehen: beide Kanten einrasten. Rasten beide an dieselbe Kante (schmales Objekt an einer Wand), gilt für die zweite die
+ *  Ersatzregel frei (Skizze: Raster, Nachzeichnung: ohne Einrasten) – so lässt sich eine schmale Trasse an einer Wand aufziehen. */
+function achse(a:number,b:number,max:number,min:number,snap:(v:number)=>number,frei:(v:number)=>number):[number,number]{
+  const lo=Math.min(a,b),hi=Math.max(a,b),v0=Math.max(0,snap(lo));let v1=Math.min(max,snap(hi));
+  if(v1-v0<min-1e-9&&hi-lo>=min-1e-9){const near0=Math.abs(snap(lo)-lo)<=Math.abs(snap(hi)-hi);if(near0)v1=Math.min(max,Math.max(v0+min,frei(hi)));else return [Math.max(0,Math.min(v1-min,frei(lo))),v1];}
+  return [v0,v1];
+}
+/** Objekt aus zwei Ecken. snap: Wert (x oder y) einrasten; frei: Ersatz, wenn beide Kanten an derselben Kante landen; min: Mindestgröße. null, wenn zu klein. */
+export function objectFrom(a:Point,b:Point,W:number,H:number,min:number,round:boolean,snapX:(v:number)=>number,snapY:(v:number)=>number,runden:(v:number)=>number,frei:(v:number)=>number=v=>v):PlanObject|null{
+  const [x0,x1]=achse(a.x,b.x,W,min,snapX,frei),[y0,y1]=achse(a.y,b.y,H,min,snapY,frei);
+  if(x1-x0<min-1e-9||y1-y0<min-1e-9)return null;
+  const o:PlanObject={id:uid(),name:'',x:runden(x0),y:runden(y0),w:nichtUnter(x1-x0,min,runden),h:nichtUnter(y1-y0,min,runden),...(round?{round:true as const}:{})};
+  if(o.x+o.w>W+.01)o.x=runden(W-o.w);if(o.y+o.h>H+.01)o.y=runden(H-o.h);kreis(o,W,H,runden);return o;
 }
 /** Verschieben (from = Lage vor dem Ziehen): eine der Kanten rastet ein, bleibt in der Fläche. axisX/axisY liefern die eingerastete linke/obere Kante. */
 export function moveObject(o:PlanObject,from:PlanObject,dx:number,dy:number,W:number,H:number,axisX:(v:number,size:number)=>number,axisY:(v:number,size:number)=>number,runden:(v:number)=>number){
@@ -38,7 +48,7 @@ export function moveObject(o:PlanObject,from:PlanObject,dx:number,dy:number,W:nu
 }
 /** Größe am Griff unten rechts (obere linke Ecke bleibt). snapX/snapY rasten die rechte/untere Kante ein. */
 export function resizeObject(o:PlanObject,w:number,h:number,W:number,H:number,min:number,snapX:(v:number)=>number,snapY:(v:number)=>number,runden:(v:number)=>number){
-  const x1=Math.min(W,snapX(o.x+w)),y1=Math.min(H,snapY(o.y+h));o.w=runden(Math.max(min,x1-o.x));o.h=runden(Math.max(min,y1-o.y));
+  const x1=Math.min(W,snapX(o.x+w)),y1=Math.min(H,snapY(o.y+h));o.w=nichtUnter(Math.max(min,x1-o.x),min,runden);o.h=nichtUnter(Math.max(min,y1-o.y),min,runden);
   if(o.x+o.w>W+.01)o.w=runden(W-o.x);if(o.y+o.h>H+.01)o.h=runden(H-o.y);kreis(o,W,H,runden);
 }
 /** Duplizieren: Name und Form unverändert, kleiner Versatz nach rechts unten (passt es dort nicht: nach links oben), bleibt in der Fläche. */
@@ -91,7 +101,8 @@ export function validateObjects(raw:unknown,W:number,H:number,min:number,bad:()=
   return (raw as PlanObject[]).map(o=>{
     if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!['id','name','x','y','w','h','round'].includes(k)))bad();
     if(typeof o.id!=='string'||!/^[\w-]{1,80}$/.test(o.id)||ids.has(o.id))bad();ids.add(o.id);
-    if(typeof o.name!=='string'||o.name.length>MAX_OBJECT_NAME||!num(o.x,0,W)||!num(o.y,0,H)||!num(o.w,min,W)||!num(o.h,min,H)||!num(o.x+o.w,0,W)||!num(o.y+o.h,0,H)||(o.round!==undefined&&o.round!==true))bad();
+    // Mindestgröße mit Spielraum: Rundung auf 0,01 und die Toleranz des Zuschnitts (je Kante 0,01) dürfen eine gespeicherte Datei nie unöffenbar machen
+    if(typeof o.name!=='string'||o.name.length>MAX_OBJECT_NAME||!num(o.x,0,W)||!num(o.y,0,H)||!(o.w>0)||!(o.h>0)||!num(o.w,min-.05,W)||!num(o.h,min-.05,H)||!num(o.x+o.w,0,W)||!num(o.y+o.h,0,H)||(o.round!==undefined&&o.round!==true))bad();
     return {id:o.id,name:o.name,x:o.x,y:o.y,w:o.w,h:o.h,...(o.round?{round:true as const}:{})};});
 }
 export const OBJECTS_FORMAT='Objekte benötigen Projektformat 9.';
