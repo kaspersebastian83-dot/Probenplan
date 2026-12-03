@@ -60,7 +60,7 @@ try{
   await ergebnisSchreiben(page,ergebnis([E1]));
   assert.equal(await werte(page,'AR-999.xml'),'3 Punkte haben jetzt Werte und Farben. Für die Farben in einer Datei: in ③ die Ergebniskarte ausgeben. Die gespeicherte Anlage Probenahme zeigt noch den Stand ohne Laborwerte – in ③ neu ausgeben.');
   const z=await zeile(page);assert.match(z.zeile,/^Die gespeicherte Anlage Probenahme „26-0999_Anlage_Probenahme_\d{4}-\d\d-\d\d\.docx“ vom \d\d\.\d\d\.\d{4} zeigt noch den Stand ohne Laborwerte\. Gib sie als „Word · Anlage Probenahme“ neu aus, damit die Werte auch in der Datei stehen\.$/);assert.equal(z.zusatz,1);
-  assert.equal((await page.locator('[data-pk-step="3"] .pk-zusatz').textContent()).trim(),'neu ausgeben');
+  assert.equal((await page.locator('[data-pk-step="3"] .pk-zusatz').textContent()).trim(),'· Anlage veraltet');
   await page.close();page=await ctx.newPage();await projektOeffnen(page);assert.deepEqual(await zeile(page),z,'bleibt nach dem Schließen');
   await anlage(page);assert.deepEqual(await zeile(page),{zeile:'',zusatz:0},'neu ausgegeben → weg');
  }));
