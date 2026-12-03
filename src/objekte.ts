@@ -75,6 +75,13 @@ export function objectLabel(o:PlanObject,size:number,charW:number):{text:string;
   return {text:max>=2?name.slice(0,max-1).trimEnd()+'…':'',vertical};
 }
 
+/** Skizze: Schriftgröße automatisch aus der Objektgröße – höchstens aus der kürzeren Seite (8–30 cm), bei langen Namen kleiner bis 12 cm, erst dann gekürzt. */
+export function objectFit(o:PlanObject,ratio=.55):{size:number;text:string;vertical:boolean}{
+  const quer=Math.min(o.w,o.h),max=Math.round(Math.max(8,Math.min(30,quer*.45))),name=o.name.trim(),lang=(o.h>o.w*1.2?o.h:o.w)*(o.round?.72:1);
+  const passt=name?Math.floor(lang/(name.length*ratio+.5)):max,size=Math.max(Math.min(max,12),Math.min(max,passt));
+  return {size,...objectLabel(o,size,size*ratio)};
+}
+
 /* ---------- Projektdatei ---------- */
 /** Objekte aus einer Projektdatei prüfen: höchstens 200, Name ≤ 60 Zeichen (leer erlaubt), Kennung wie Räume, alles in der Fläche,
  *  Mindestgröße, keine unbekannten Felder. Ungültiges weist die Datei ab (bad). ids: gemeinsame Kennungen (Nachzeichnung). */

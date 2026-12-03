@@ -4,7 +4,7 @@
    Die Skizzendaten bleiben am Plan (plan.sketch) und lassen sich jederzeit weiter bearbeiten; Proben behalten ihre Lage,
    weil der Ursprung der Zeichenfläche beim Bearbeiten fest bleibt. */
 import type {Plan,Point} from './model';
-import {objectsField,objectAt,validateObjects,MIN_OBJECT,OBJECTS_FORMAT,type PlanObject} from './objekte';
+import {objectsField,objectAt,objectFit,validateObjects,MIN_OBJECT,OBJECTS_FORMAT,type PlanObject} from './objekte';
 
 /** fire: Brandraum (ab 1.41, Schnellskizze) – hell orange hinterlegt, „Brandraum“ unter dem Namen.
  *  fs: eigene Schrifthöhe des Raumnamens in cm (ab 2.5.0, Projektformat 8; eine der ROOM_SIZES) – fehlt sie, rechnet PlanKit wie bisher. */
@@ -55,9 +55,17 @@ function dropOrphans(s:Sketch){const segs=segments(s);s.openings=s.openings.filt
 const FONT='Arial, Helvetica, sans-serif';
 /** Brandraum: ruhiges Pastell-Orange (Füllung) und dunkles Orange für die Schrift. */
 export const FIRE_FILL='#fbe7d8',FIRE_TEXT='#8a3f10';
-/** SVG der Skizze: Räume und Wände mit Wandstärke, Türen (Aufschlag) und Fenster, Raumname mit Fläche, freier Text. */
+/** Objekte (ab 2.10.0): hellgraue Fläche, dünner dunkler Umriss, Name in der Form (einzeilig, gekürzt; hochkant senkrecht). */
+export const OBJECT_FILL='#e6e6e6',OBJECT_STROKE='#555555';
+function objectSVG(o:PlanObject){
+  const cx=r2(o.x+o.w/2),cy=r2(o.y+o.h/2),form=o.round?`<ellipse cx="${cx}" cy="${cy}" rx="${r2(o.w/2)}" ry="${r2(o.h/2)}"`:`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"`;
+  const {size:fs,text,vertical}=objectFit(o);
+  return `${form} fill="${OBJECT_FILL}" stroke="${OBJECT_STROKE}" stroke-width="3"/>`+(text?`<text x="${cx}" y="${r2(cy+fs*.35)}"${vertical?` transform="rotate(-90 ${cx} ${cy})"`:''} font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(text)}</text>`:'');
+}
+/** SVG der Skizze: Räume, Objekte (unter den Wandlinien), Wände mit Wandstärke, Türen (Aufschlag) und Fenster, Raumname mit Fläche, freier Text. */
 export function sketchSVG(s:Sketch){
   const fills=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.fire?FIRE_FILL:'#ffffff'}"/>`).join('');
+  const objects=(s.objects||[]).map(objectSVG).join('');
   const walls=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#1f1f1f" stroke-width="${WALL}" stroke-linejoin="miter"/>`).join('')
     +s.walls.map(w=>`<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="#1f1f1f" stroke-width="${WALL}" stroke-linecap="square"/>`).join('');
   const openings=s.openings.map(o=>{const h=o.w/2,gap=`<rect x="${-h}" y="${-WALL}" width="${o.w}" height="${WALL*2}" fill="#ffffff"/>`;
@@ -69,7 +77,7 @@ export function sketchSVG(s:Sketch){
       :s.schematic?'':`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+fs*1.05}" font-family="${FONT}" font-size="${sub}" text-anchor="middle" fill="#666666">${area(r)} m²</text>`;
     return `<text x="${r.x+r.w/2}" y="${r.y+r.h/2}" font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(r.name)}</text>${second}`;}).join('');
   const texts=s.texts.map(t=>`<text x="${t.x}" y="${t.y+t.size*.35}" font-family="${FONT}" font-size="${t.size}" text-anchor="middle" fill="#2b2b2b">${esc(t.text)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="${s.width}" height="${s.height}" fill="#ffffff"/>${fills}${walls}${openings}${names}${texts}${s.schematic?stamp(s):''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="${s.width}" height="${s.height}" fill="#ffffff"/>${fills}${objects}${walls}${openings}${names}${texts}${s.schematic?stamp(s):''}</svg>`;
 }
 /** Stempel unten rechts: „SKIZZE – NICHT MASSSTÄBLICH“. */
 export const STAMP_TEXT='SKIZZE – NICHT MASSSTÄBLICH';

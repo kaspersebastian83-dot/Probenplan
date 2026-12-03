@@ -129,7 +129,10 @@ check('Beschriftung: einzeilig, gekürzt mit „…“, hochkant senkrecht, leer
   assert.deepEqual(O.objectLabel(obj('a','Schaltschrank',0,0,400,60),20,10),{text:'Schaltschrank',vertical:false});
   assert.deepEqual(O.objectLabel(obj('a','Notstromaggregat',0,0,100,60),20,10),{text:'Notstrom…',vertical:false});
   assert.deepEqual(O.objectLabel(obj('a','Kabeltrasse',0,0,30,600),20,10),{text:'Kabeltrasse',vertical:true});
-  assert.equal(O.objectLabel(obj('a','Tank',0,0,20,20),20,10).text,'');assert.equal(O.objectLabel(obj('a','  ',0,0,400,400),20,10).text,'');
+  assert.equal(O.objectLabel(obj('a','Tank',0,0,20,20),20,10).text,'');
+  const f=O.objectFit(obj('a','Notstromaggregat 1',0,0,300,150));assert.equal(f.text,'Notstromaggregat 1');assert.ok(f.size<30&&f.size>=12,'kleiner statt gekürzt');
+  assert.equal(O.objectFit(obj('a','Tank',0,0,120,120,{round:true})).text,'Tank');assert.equal(O.objectFit(obj('a','Schaltschrank 2',0,0,60,200)).vertical,true);
+  assert.equal(O.objectFit(obj('a','Lüftungskanal Abluft Halle Nord',0,0,200,40)).text.endsWith('…'),true,'zu lang: gekürzt');assert.equal(O.objectLabel(obj('a','  ',0,0,400,400),20,10).text,'');
 });
 check('Namensliste: Projekt, Browser, danach Startnamen; doppelte einmal; Startnamen vollständig',()=>{
   assert.deepEqual(O.START_NAMEN,['Notstromaggregat','Schaltschrank','Lüftungskanal','Kabeltrasse','Maschine','Regal','Tank','Trafo','USV/Batterie','Serverschrank','Lüftungsgerät']);
@@ -139,4 +142,12 @@ check('Namensliste: Projekt, Browser, danach Startnamen; doppelte einmal; Startn
 });
 check('Keine Maße an Objekten: das Modul kennt weder Meter noch m²',()=>{
   const src=readFileSync(new URL('../src/objekte.ts',import.meta.url),'utf8');assert.doesNotMatch(src,/m²|meters\(|calibration/);
+});
+check('Skizze zeichnet Objekte: nach den Raumflächen, vor den Wänden; ohne Objekte Planbild unverändert',()=>{
+  const s=skizze();s.walls=[{id:'w1',x1:0,y1:50,x2:500,y2:50}];const svg=S.sketchSVG(s);
+  assert.match(svg,/>Notstromaggregat 1</);assert.match(svg,/<ellipse cx="860" cy="660" rx="60" ry="60"/);
+  const i=svg.indexOf('Notstromaggregat 1'),fl=svg.indexOf('fill="#ffffff"/>'),w=svg.indexOf('stroke-width="12"');assert.ok(fl<i&&i<w,'Reihenfolge');
+  const ohne=skizze();delete ohne.objects;ohne.walls=s.walls;assert.equal(S.sketchSVG({...ohne,objects:[]}),S.sketchSVG(ohne));assert.doesNotMatch(S.sketchSVG(ohne),/ellipse|#e6e6e6/);
+  assert.doesNotMatch(svg,/m²<\/text><text[^>]*>Notstrom/,'kein Maß am Objekt');
+  const esc=S.sketchSVG({...skizze(),objects:[obj('x','<Tank & Co>',100,100,600,100)]});assert.match(esc,/&lt;Tank &amp; Co&gt;/);
 });
