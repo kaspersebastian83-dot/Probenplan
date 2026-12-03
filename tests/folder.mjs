@@ -78,7 +78,7 @@ try{
   assert.equal(await page.locator('[data-lab-row="1"] .lab-conflict option[value=update]').textContent(),'Notiz, Labordaten und Herkunft ersetzen');
   await page.locator('#lab-update-all:visible').click();
   await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});
-  await page.locator('#toast',{hasText:'1 Punkt hat jetzt Werte und Farben. 7 neue Proben stehen zum Setzen in der Liste. Ein schon gespeicherter Plan zeigt noch den Stand ohne Ergebnisse – in ③ neu ausgeben.'}).waitFor({state:'attached'});
+  await page.locator('#toast',{hasText:'1 Punkt hat jetzt Werte und Farben. 7 neue Proben stehen zum Setzen in der Liste. Für die Farben in einer Datei: in ③ die Ergebniskarte ausgeben.'}).waitFor({state:'attached'});
   assert.ok(await page.locator('#resultkit-warning').isHidden(),'Bericht jetzt im Plan → Leiste weg');
   await page.waitForTimeout(900);const file=await saved(page);assert.equal(file.pending.length,8);const p2=file.pending.find(r=>r.label==='P2');assert.ok(p2.labNr&&p2.werte?.length,'P2 mit Labordaten');assert.ok(file.markers[0].lab.werte?.length,'P1 mit Messwerten');
  });

@@ -37,6 +37,13 @@ export class Oberflaeche{
  constructor(private hooks:PkHooks){this.aufbauen();}
 
  get aktuell(){return this.schritt;}
+ /** 2.9.0: Zeile in ③ und Zusatz „· Anlage veraltet“ an der Kachel ③ – leer = weg. Keine Sperre, kein Dialog. */
+ neuAusgeben(text:string){
+  const z=$('pk-neu-ausgeben');z.hidden=!text;if(z.textContent!==text)z.textContent=text;
+  const k=document.querySelector<HTMLElement>('#pk-schritte [data-pk-step="3"]');if(!k)return;let s=k.querySelector('.pk-zusatz');
+  if(text&&!s){s=h('span',{class:'pk-zusatz'},'· Anlage veraltet');k.append(s);k.title='Eine gespeicherte Anlage Probenahme zeigt noch nicht die aktuellen Laborwerte';}
+  else if(!text&&s){s.remove();k.removeAttribute('title');}
+ }
 
  private aufbauen(){
   document.body.classList.add('pk2');
@@ -117,6 +124,7 @@ export class Oberflaeche{
   exp.querySelector('.eyebrow')?.remove();const expH=exp.querySelector('h2');if(expH)expH.textContent='Ausgabe fürs Gutachten';
   (exp.querySelector('p.muted')||exp.querySelector('h2'))?.after(h('p',{id:'pk-offen-warnung',class:'pk-warnung',hidden:''}));
   const erledigt=h('p',{id:'pk-erledigt',class:'pk-erledigt',hidden:''});exp.append(erledigt);
+  $('pk-offen-warnung').after(h('p',{id:'pk-neu-ausgeben',class:'pk-neu-ausgeben',role:'status',hidden:''}));   // 2.9.0: oben in der Karte, bleibt, bis die Anlage neu gespeichert ist
   const darstellung=h('section',{id:'pk-darstellung',class:'pk-karte'});s3.append(darstellung);darstellung.append(h('h2',{},'Darstellung'));moveTo(darstellung,'size-section','label-section');
   const ek=h('details',{id:'pk-ergebniskarte'});darstellung.append(ek);ek.append(h('summary',{},'Ergebniskarte einstellen'));moveTo(ek,'results-section');
   const anlagen=h('section',{id:'pk-anlagen',class:'pk-karte'});s3.append(anlagen);anlagen.append(h('h2',{},'Weitere Anlagen'));moveTo(anlagen,'raumbuch-section');

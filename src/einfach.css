@@ -265,3 +265,7 @@ body.pk2 dialog:modal{font-family:var(--sp-font)}
 .pk-termin>p{flex-basis:100%;margin:0}
 .pk-termin-2{padding:8px 10px;border:1px solid var(--sp-line2);border-radius:var(--sp-radius-k)}
 .pk-termin #termin-hinweise{flex-basis:100%;margin:2px 0 0;font-weight:500}
+/* 2.9.0: bleibender Hinweis „Anlage Probenahme neu ausgeben“ und Zusatz an der Kachel ③ */
+.pk-neu-ausgeben{margin:10px 0 0;padding:8px 10px;border-left:3px solid #c77a00;background:#fff6e5;border-radius:4px;font-size:13.5px;line-height:1.4;color:var(--sp-text,#1d2733)}
+.pk-neu-ausgeben[hidden]{display:none}
+.pk-zusatz{margin-left:5px;color:#8a5300;font-size:12.5px;font-weight:700;white-space:nowrap}
