@@ -6,7 +6,7 @@
 import type {SketchOpening} from './sketch';
 import {ROOM_SIZES,extendSketch,trimSketch,addOpening,addRoom,addText,addWall,cloneSketch,hit,meters,moveRoom,moveText,moveWall,openingAt,removeRoom,removeWall,resizeCanvas,resizeRoom,roomFrom,setOpeningWidth,setWallLength,sketchPlan,sketchSVG,wallFrom,wallLength,parseRoomList,roomsFromList,quickSketchOn,setQuickSketch,TEXT_SIZES,type Sketch,type SketchKind,type SketchRoom,type SketchText,type SketchWall} from './sketch';
 import {escape,type Plan,type Point,type Project} from './model';
-import {addTraceOpening,addTraceRoom,addTraceWall,cloneTrace,joinTraceRoom,moveTraceOpening,moveTraceOpeningEnd,moveTraceRoom,moveTraceWall,moveTraceWallEnd,openingEnds,probenAbgleich,raeumeUebernehmen,rectAt,rectAtOutside,releaseDetached,mainRoom,removeTraceOpening,removeTraceRoom,removeTraceWall,renameTraceRoom,resizeTraceRoom,roomParts,setChecked,setTraceFire,traceEmpty,traceHit,traceOpeningOn,traceRoomAt,traceRoomFrom,traceSegments,traceSegNear,traceWallFrom,unjoinTraceRoom,type Trace,type TraceRoom,type TraceSeg} from './trace';
+import {addTraceOpening,addTraceRoom,addTraceWall,cloneTrace,joinTraceRoom,moveTraceOpening,moveTraceOpeningEnd,moveTraceRoom,moveTraceWall,moveTraceWallEnd,openingEnds,probenAbgleich,raeumeUebernehmen,rectAt,rectAtOutside,releaseDetached,mainRoom,removeTraceOpening,removeTraceRoom,removeTraceWall,renameTraceRoom,resizeTraceRoom,roomParts,setChecked,setTraceFire,traceLeer,nichtsZuPruefen,traceHit,traceOpeningOn,traceRoomAt,traceRoomFrom,traceSegments,traceSegNear,traceWallFrom,unjoinTraceRoom,type Trace,type TraceRoom,type TraceSeg} from './trace';
 export interface Kamera {x:number;y:number;width:number;height:number}
 /** Was der Editor von main.ts braucht. project/camera/busy/cropping sind lebende Werte (Getter/Setter in main.ts). */
 export interface Wirt {
@@ -27,13 +27,14 @@ type Ansicht='beides'|'plan'|'zeichnung';
 export const KUERZEL_KEY='plankit-kuerzel';
 const heute=()=>new Date().toLocaleDateString('sv-SE');
 const datumDE=(iso:string)=>{const [j,m,t]=iso.split('-');return `${t}.${m}.${j}`;};
-/** Stand der Nachzeichnung als Satz (Schritt ①): leer = keine. */
+/** Stand der Nachzeichnung als Satz (Schritt ①): leer = keine. Nur Objekte: nichts zu prüfen – kein offener Prüfschritt. */
 export function traceStand(plan:Plan|undefined):{text:string;offen:boolean}{
-  const t=plan?.trace;if(!t||traceEmpty(t))return {text:'',offen:false};
+  const t=plan?.trace;if(!t||traceLeer(t))return {text:'',offen:false};
+  if(nichtsZuPruefen(t))return {text:'Nachzeichnung: nur Objekte – nichts zu prüfen',offen:false};
   return t.checked?{text:`Nachzeichnung: geprüft am ${datumDE(t.checked.date)} (${t.checked.by})`,offen:false}:{text:'Nachzeichnung: noch nicht geprüft',offen:true};
 }
 /** Nachzeichnung als Arbeitskopie in der Form der Skizze (Größe = Plan, keine Texte) – so teilen sich beide Ziele die Zeiger-Logik. */
-function traceAlsSkizze(plan:Plan):Sketch{const t=plan.trace?cloneTrace(plan.trace):{rooms:[],walls:[],openings:[]};return {width:plan.width,height:plan.height,rooms:t.rooms,walls:t.walls,openings:t.openings,texts:[]};}
+function traceAlsSkizze(plan:Plan):Sketch{const t:Trace=plan.trace?cloneTrace(plan.trace):{rooms:[],walls:[],openings:[]};return {width:plan.width,height:plan.height,rooms:t.rooms,walls:t.walls,openings:t.openings,texts:[],...(t.objects?{objects:t.objects}:{})};}
 /** Geometrie ohne Namen und Brandraum: ändert sie sich, ist die Nachzeichnung nicht mehr „geprüft“. */
 const geometrie=(t:{rooms:TraceRoom[];walls:SketchWall[];openings:unknown[]})=>JSON.stringify([t.rooms.map(r=>[r.id,r.x,r.y,r.w,r.h,r.joins||'']),t.walls,t.openings]);
 type SketchTool='room'|'wall'|'door'|'window'|'text'|'select';
@@ -77,13 +78,15 @@ function previewSketch(){if(!sketching||sketching.ziel==='nachzeichnung')return;
 /** Arbeitskopie übernehmen: ein Rückgängig-Schritt, Plan neu aus der Skizze (Maßstab bleibt). */
 function commitSketch(also?:(p:Project)=>void){if(!wirt.project||!sketching)return;const s=cloneSketch(sketching.s);
   if(sketching.ziel==='nachzeichnung'){
-    // Nachzeichnung: nur plan.trace ändert sich, das Planbild nie. Leer = keine Nachzeichnung. Geänderte Geometrie nimmt „geprüft“ weg. Format 7.
-    mutate(p=>{const alt=p.plan.trace,neu:Trace={rooms:s.rooms as TraceRoom[],walls:s.walls,openings:s.openings};
-      if(alt?.checked&&geometrie(alt)===geometrie(neu))neu.checked={...alt.checked};
-      if(traceEmpty(neu))delete p.plan.trace;else{p.plan.trace=neu;p.version=Math.max(p.version,7) as Project['version'];}
+    // Nachzeichnung: nur plan.trace ändert sich, das Planbild nie. Leer (auch keine Objekte) = keine Nachzeichnung. Geänderte Geometrie nimmt „geprüft“ weg –
+    // Objekte gehören nicht zur Geometrie. Format 7; mit Objekten Format 9 (nie herabgesetzt).
+    mutate(p=>{const alt=p.plan.trace,neu:Trace={rooms:s.rooms as TraceRoom[],walls:s.walls,openings:s.openings,...(s.objects?.length?{objects:s.objects}:{})};
+      if(alt?.checked&&geometrie(alt)===geometrie(neu)&&!nichtsZuPruefen(neu))neu.checked={...alt.checked};
+      if(traceLeer(neu))delete p.plan.trace;else{p.plan.trace=neu;p.version=Math.max(p.version,neu.objects?9:7) as Project['version'];}
       also?.(p);});
     sketching.s=traceAlsSkizze(wirt.project.plan);renderSketch();return;}
-  mutate(p=>{p.plan=sketchPlan(s,p.plan);also?.(p);});sketching.s=cloneSketch(wirt.project.plan.sketch!);renderSketch();}
+  // Skizze: mit Objekten Format 9 (nie herabgesetzt) – an einer Stelle für jede Aktion, damit keine es vergisst.
+  mutate(p=>{p.plan=sketchPlan(s,p.plan);if(p.plan.sketch?.objects?.length)p.version=Math.max(p.version,9) as Project['version'];also?.(p);});sketching.s=cloneSketch(wirt.project.plan.sketch!);renderSketch();}
 const pick=<T extends {id:string}>(list:T[],type:SketchKind)=>sketching?.sel?.type===type?list.find(x=>x.id===sketching!.sel!.id):undefined;
 const selRoom=()=>pick(sketching?.s.rooms||[],'room'),selWall=()=>pick(sketching?.s.walls||[],'wall'),selOpening=()=>pick(sketching?.s.openings||[],'opening'),selText=()=>pick(sketching?.s.texts||[],'text');
 const HINTS:Record<SketchTool,string>={room:'Raum aufziehen – Ecke zu Ecke. Räume rasten aneinander ein (Raster 10 cm).',wall:'Wand ziehen – von Punkt zu Punkt, auch schräg. Enden rasten an Ecken ein, Richtungen nahe 15°-Schritten werden genau ausgerichtet.',door:'Auf eine Wand tippen: Tür 0,90 m, Aufschlag zur angetippten Seite.',window:'Auf eine Wand tippen: Fenster 1,20 m.',text:'Antippen setzt einen Text, z. B. „Treppe“ oder „Garage“.',select:'Antippen wählt aus; Raum, Wand oder Text ziehen verschiebt (Raum: Ecke unten rechts = Größe). Leere Fläche ziehen: Ansicht bewegen. Entf löscht.'};
@@ -256,14 +259,14 @@ function renderTrace(){
   if(room){const m=mainRoom(s,room);set('trace-name',m.name);input('trace-fire').checked=!!m.fire;$('trace-join').hidden=!!room.joins||rooms.length<2;$('trace-unjoin').hidden=!room.joins;$('trace-join').setAttribute('aria-pressed',String(!!sk.joining));}
   if(ding)$('trace-item-name').textContent=wall?'Wand gewählt':op!.kind==='door'?'Tür gewählt':'Fenster gewählt';
   const n=rooms.filter(r=>!r.joins).length,tueren=s.openings.filter(o=>o.kind==='door').length,fenster=s.openings.length-tueren;
-  $('trace-count').textContent=traceEmpty(s)?'Noch nichts nachgezeichnet.':[...(n?[`${n} ${n===1?'Raum':'Räume'}`]:[]),...(s.walls.length?[`${s.walls.length} ${s.walls.length===1?'Wand':'Wände'}`]:[]),...(tueren?[`${tueren} ${tueren===1?'Tür':'Türen'}`]:[]),...(fenster?[`${fenster} Fenster`]:[])].join(' · ')+' nachgezeichnet';
-  $('trace-clear').hidden=traceEmpty(s)||!!room||!!ding;
+  $('trace-count').textContent=traceLeer(s)?'Noch nichts nachgezeichnet.':[...(n?[`${n} ${n===1?'Raum':'Räume'}`]:[]),...(s.walls.length?[`${s.walls.length} ${s.walls.length===1?'Wand':'Wände'}`]:[]),...(tueren?[`${tueren} ${tueren===1?'Tür':'Türen'}`]:[]),...(fenster?[`${fenster} Fenster`]:[])].join(' · ')+' nachgezeichnet';
+  $('trace-clear').hidden=traceLeer(s)||!!room||!!ding;
   if(pr){const by=kuerzelLesen(),frage=werOffen||!by;$('trace-wer').textContent=frage?'':`Geprüft von: ${by}`;$('trace-wer').hidden=frage;$('trace-wer-aendern').hidden=frage;$('trace-wer-feld').hidden=!frage;
     $('trace-kuerzel-liste').replaceChildren(...wirt.kuerzel().map(x=>{const o=document.createElement('option');o.value=x;return o;}));}
   $('mode-hint').textContent=pr?'Nachzeichnung prüfen':'Nachzeichnen';
 }
 /* Zeiger im Nachzeichnen (ab 2.4.0 eigene Zweige): Raum, Wand, Tür, Fenster, Auswählen – und „gehört zu Raum …“. */
-const standVon=(s:Sketch):Trace=>cloneTrace({rooms:s.rooms as TraceRoom[],walls:s.walls,openings:s.openings});
+const standVon=(s:Sketch):Trace=>cloneTrace({rooms:s.rooms as TraceRoom[],walls:s.walls,openings:s.openings,...(s.objects?{objects:s.objects}:{})});
 /** „gehört zu Raum …“: ein Rückgängig-Schritt. Proben, deren Raum aus dem bisherigen Raum des Rechtecks stammt und die jetzt im Zielraum liegen,
  *  gehen mit (wie beim Umbenennen) – LabelKit-Räume und Handeingaben bleiben. */
 function verbinden(sk:Arbeit,part:TraceRoom,ziel:TraceRoom){
@@ -295,7 +298,7 @@ function traceMove(sk:Arbeit,d:Zug,pt:Point,plan:Plan,tol:number){
   if(d.kind==='draw'){if(sk.tool==='wall')sk.draftWall=traceWallFrom(sk.s,plan,d.start,pt,tol);else sk.draft=traceRoomFrom(sk.s,plan,d.start,pt,tol);}
   else if(d.kind==='opening'){if(d.seg)sk.draftOpening=traceOpeningOn(plan,d.seg,sk.tool==='window'?'window':'door',d.start,pt);}
   else{
-    if(d.snap){const c=cloneTrace(d.snap);sk.s.rooms=c.rooms;sk.s.walls=c.walls;sk.s.openings=c.openings;}   // immer vom Stand vor dem Ziehen aus – nichts geht unterwegs verloren
+    if(d.snap){const c=cloneTrace(d.snap);sk.s.rooms=c.rooms;sk.s.walls=c.walls;sk.s.openings=c.openings;if(c.objects)sk.s.objects=c.objects;else delete sk.s.objects;}   // immer vom Stand vor dem Ziehen aus – nichts geht unterwegs verloren
     if(d.kind==='move'){if(d.room)moveTraceRoom(sk.s,plan,d.room.id,dx,dy,d.room,tol);else if(d.wall)moveTraceWall(sk.s,plan,d.wall.id,dx,dy,d.wall,tol);else if(d.opening)moveTraceOpening(sk.s,d.opening.id,dx,dy,d.opening);}
     else if(d.kind==='resize'&&d.room)resizeTraceRoom(sk.s,plan,d.room.id,d.room.w+dx,d.room.h+dy,tol);
     else if(d.kind==='wall-end'&&sk.sel)moveTraceWallEnd(sk.s,plan,sk.sel.id,d.end===1?1:2,pt,tol);
@@ -338,13 +341,14 @@ $('trace-join').onclick=()=>{const sk=sketching;if(!sk||sk.pruefen||!selRoom())r
 $('trace-unjoin').onclick=()=>{const sk=sketching,r=selRoom();if(sk&&r)sketchTry(()=>unjoinTraceRoom(sk.s,r.id));};
 $('trace-clear').onclick=()=>{void wirt.ask('Nachzeichnung löschen?','Alle nachgezeichneten Räume dieses Plans werden entfernt. Die Raumangaben an den Proben bleiben stehen. „Rückgängig“ stellt die Nachzeichnung wieder her.',['Abbrechen','Löschen'],'Abbrechen').then(a=>{const sk=sketching;if(a!=='Löschen'||!sk||sk.ziel!=='nachzeichnung')return;sketchTry(()=>{sk.s.rooms=[];sk.s.walls=[];sk.s.openings=[];sk.sel=null;});});};
 $('trace-done').onclick=()=>{const sk=sketching;if(!sk||sk.ziel!=='nachzeichnung')return;
-  if(traceEmpty(sk.s)){endTrace();toast('Noch nichts nachgezeichnet. „Räume nachzeichnen“ in Schritt ① öffnet es wieder.');return;}
+  if(traceLeer(sk.s)){endTrace();toast('Noch nichts nachgezeichnet. „Räume nachzeichnen“ in Schritt ① öffnet es wieder.');return;}
+  if(nichtsZuPruefen(sk.s)){endTrace();toast('Objekte gespeichert. Ohne Räume und Wände gibt es nichts zu prüfen. „Räume nachzeichnen“ in Schritt ① öffnet es wieder.');return;}
   sk.pruefen=true;sk.sel=null;sk.draft=null;sk.draftWall=null;sk.draftOpening=null;sk.joining=false;sk.ansicht='beides';werOffen=false;renderSketch();fitBelow('trace-actions');renderSketch();if(!kuerzelLesen())focusField('trace-kuerzel');};
 $('trace-change').onclick=()=>{if(!sketching)return;sketching.pruefen=false;renderSketch();};
 $('trace-later').onclick=()=>{const offen=!wirt.project?.plan.trace?.checked;endTrace();if(abgleichOeffnen())return;toast(offen?'Nachzeichnung gespeichert – noch nicht geprüft. „Räume nachzeichnen“ in Schritt ① öffnet sie wieder.':'Nachzeichnung unverändert – sie ist geprüft.');};
 $('trace-wer-aendern').onclick=()=>{werOffen=true;input('trace-kuerzel').value=kuerzelLesen();renderSketch();focusField('trace-kuerzel');};
 input('trace-kuerzel').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('trace-ok').click();}};
-$('trace-ok').onclick=()=>{const sk=sketching,t=wirt.project?.plan.trace;if(!sk?.pruefen||!t||traceEmpty(t))return;
+$('trace-ok').onclick=()=>{const sk=sketching,t=wirt.project?.plan.trace;if(!sk?.pruefen||!t||nichtsZuPruefen(t))return;
   let by=kuerzelLesen();
   if(werOffen||!by){by=input('trace-kuerzel').value.replace(/\s+/g,' ').trim().slice(0,40);if(!by){werOffen=true;renderSketch();focusField('trace-kuerzel');toast('Bitte dein Kürzel eintragen – es steht mit dem Datum an der Nachzeichnung.',true);return;}kuerzelMerken(by);werOffen=false;}
   const datum=heute();mutate(p=>{if(p.plan.trace)setChecked(p.plan.trace,datum,by);});endTrace();if(abgleichOeffnen())return;toast(`Nachzeichnung geprüft (${by}, ${datumDE(datum)}).`);};
@@ -356,7 +360,7 @@ let abgleich:{angebot:boolean;hand:boolean}|null=null;
 function renderAbgleich(){
   const karte=$('trace-proben'),p=wirt.project,a=abgleich&&p&&!sketching?probenAbgleich(p.plan.trace,p.markers):null;
   const zeigAngebot=!!a&&abgleich!.angebot&&a.ohne.length>0,zeigListe=!!a&&a.abweichend.length>0;
-  const leer=!zeigAngebot&&!zeigListe&&!!a&&abgleich!.hand&&!!p&&!traceEmpty(p.plan.trace);$('trace-proben-leer').hidden=!leer;
+  const leer=!zeigAngebot&&!zeigListe&&!!a&&abgleich!.hand&&!!p&&!nichtsZuPruefen(p.plan.trace);$('trace-proben-leer').hidden=!leer;
   if(leer){karte.hidden=false;$('trace-angebot').hidden=true;$('trace-abweichung').hidden=true;return;}
   if(!zeigAngebot&&!zeigListe){if(!sketching)abgleich=null;if(!karte.hidden){karte.hidden=true;if(!sketching&&!wirt.busy)fit();}return;}   // Karte weg: Plan wieder ganz einpassen
   karte.hidden=false;$('trace-angebot').hidden=!zeigAngebot;$('trace-abweichung').hidden=!zeigListe;
@@ -376,6 +380,6 @@ $('trace-abweichung-liste').onclick=e=>{const b=(e.target as HTMLElement).closes
 function neuLaden(){const p=wirt.project?.plan;if(!sketching||!p)return false;
   if(sketching.ziel==='nachzeichnung'){if(p.sketch)return false;sketching.s=traceAlsSkizze(p);return true;}
   if(!p.sketch)return false;sketching.s=extendSketch(p.sketch);return true;}
-function resyncSketch(){if(!sketching)return;if(neuLaden()){sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.joining=false;if(sketching.ziel==='nachzeichnung'&&sketching.pruefen&&traceEmpty(wirt.project?.plan.trace))sketching.pruefen=false;renderSketch();}else if(sketching.ziel==='nachzeichnung')endTrace();else endSketch();}
-return {get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||traceEmpty(p.plan.trace))return;abgleichOeffnen(true);}};
+function resyncSketch(){if(!sketching)return;if(neuLaden()){sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.joining=false;if(sketching.ziel==='nachzeichnung'&&sketching.pruefen&&nichtsZuPruefen(wirt.project?.plan.trace))sketching.pruefen=false;renderSketch();}else if(sketching.ziel==='nachzeichnung')endTrace();else endSketch();}
+return {get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||nichtsZuPruefen(p.plan.trace))return;abgleichOeffnen(true);}};
 }

@@ -34,7 +34,7 @@ import {ASPECT_NAMES,initialQuad,outsideCount,perspectiveProject,quadProblem,tar
 import {PanelTabs} from './panel-tabs';
 import {emptySketch,sketchPlan,roomAt,quickSketchOn} from './sketch';
 import {skizzenEditor,traceBild,traceStand,type SkizzenEditor} from './zeichnen';
-import {traceRoomAt,traceEmpty,LOCK_TRACE} from './trace';
+import {traceRoomAt,traceLeer,nichtsZuPruefen,LOCK_TRACE} from './trace';
 import {alignProject,cropProject,fineAngle,MAX_ANGLE,planMatrix,preparation,rotateProject} from './preparation';
 import type {LocalPDF} from './pdf';
 import type {Plan,Rect} from './model';
@@ -155,7 +155,7 @@ let warping:{q:Quad;drag:{id:number;i:number}|null;busy:boolean}|null=null;
 let zeichner:SkizzenEditor|null=null;
 /** Schalter „Nachgezeichnete Räume zeigen“: Standard aus; ausgeschaltet sieht die Karte aus wie ohne Nachzeichnung. */
 let showTrace=false;
-function renderTraceView(){const t=project?.plan.trace,on=showTrace&&!!t&&!traceEmpty(t)&&!zeichner?.aktiv;if(on)traceView.innerHTML=traceBild(t!,camera.width/Math.max(1,svg.clientWidth),false);else if(traceView.firstChild)traceView.replaceChildren();}
+function renderTraceView(){const t=project?.plan.trace,on=showTrace&&!!t&&!traceLeer(t)&&!zeichner?.aktiv;if(on)traceView.innerHTML=traceBild(t!,camera.width/Math.max(1,svg.clientWidth),false);else if(traceView.firstChild)traceView.replaceChildren();}
 /** Probe im Plan zeigen (aus der Liste „Bitte nachsehen“): auswählen, in die Mitte holen. Ändert nichts am Projekt. */
 function zeigeProbe(id:string){const m=project?.markers.find(x=>x.id===id);if(!m||busy||cropping)return;selectedArea=null;selected=id;setMode('edit');camera={...camera,x:m.x-camera.width/2,y:m.y-camera.height/2};updateCamera();render();}
 let camera={x:0,y:0,width:1000,height:1000},fitWidth=1000,saveRevision=0,exportURL='';
@@ -508,7 +508,7 @@ const ERSETZEN_KOPIE='Kopie vor dem Ersetzen';
 async function allowReplace(art:'plan'|'projekt'='plan'){if(!project)return true;const ok=await confirmReplace(art);if(!ok||!folder||!project)return ok;
  try{await writeProjectCopy(folder,ERSETZEN_KOPIE,JSON.stringify(clone(project)));return true;}
  catch(e){toast(`Der Plan wurde nicht ersetzt: Die Kopie der bisherigen Fassung konnte nicht angelegt werden (${e instanceof Error?e.message:'unbekannter Fehler'}).`,true);return false;}}
-function confirmReplace(art:'plan'|'projekt'='plan'){return new Promise<boolean>(resolve=>{const d=$<HTMLDialogElement>('replace-dialog');const text=d.querySelector('p')!;text.dataset.plain??=text.textContent||'';text.textContent=folder?`Der neue Plan ersetzt den Probenplan dieses Projekts – mit allen Markierungen und Flächen. Die bisherige Fassung bleibt in „${PLAENE}“ als „(${ERSETZEN_KOPIE} …)“ erhalten und wird nie automatisch gelöscht. Für ein weiteres Geschoss nimm in Schritt ① „＋ Weiteren Plan (Geschoss) …“.`:art==='projekt'?'Das Projekt aus dem Ordner ersetzt den Plan, der gerade offen ist – mit allen Markierungen und Flächen. Der offene Plan liegt in keinem Projektordner, sondern nur in diesem Browser. Willst du ihn behalten, sichere ihn vorher als Datei.':text.dataset.plain;if(project&&[project.plan,...otherSheets(project).map(x=>x.plan)].some(x=>!traceEmpty(x?.trace)))text.textContent+=' Auch die Nachzeichnung (Räume über dem Plan) gehört zum bisherigen Plan und ist danach nicht mehr da.';$('replace-save').hidden=!!folder;const finish=(ok:boolean)=>{d.close();resolve(ok);};$('replace-cancel').onclick=()=>finish(false);$('replace-yes').onclick=()=>finish(true);$('replace-save').onclick=()=>{saveProject();finish(true);};d.oncancel=()=>resolve(false);d.showModal();});}
+function confirmReplace(art:'plan'|'projekt'='plan'){return new Promise<boolean>(resolve=>{const d=$<HTMLDialogElement>('replace-dialog');const text=d.querySelector('p')!;text.dataset.plain??=text.textContent||'';text.textContent=folder?`Der neue Plan ersetzt den Probenplan dieses Projekts – mit allen Markierungen und Flächen. Die bisherige Fassung bleibt in „${PLAENE}“ als „(${ERSETZEN_KOPIE} …)“ erhalten und wird nie automatisch gelöscht. Für ein weiteres Geschoss nimm in Schritt ① „＋ Weiteren Plan (Geschoss) …“.`:art==='projekt'?'Das Projekt aus dem Ordner ersetzt den Plan, der gerade offen ist – mit allen Markierungen und Flächen. Der offene Plan liegt in keinem Projektordner, sondern nur in diesem Browser. Willst du ihn behalten, sichere ihn vorher als Datei.':text.dataset.plain;{const plaene=project?[project.plan,...otherSheets(project).map(x=>x.plan)]:[];if(plaene.some(x=>!traceLeer(x?.trace)))text.textContent+=plaene.some(x=>x?.trace?.objects?.length)?' Auch die Nachzeichnung (Räume und Objekte über dem Plan) gehört zum bisherigen Plan und ist danach nicht mehr da – mit allen Objekten.':' Auch die Nachzeichnung (Räume über dem Plan) gehört zum bisherigen Plan und ist danach nicht mehr da.';}$('replace-save').hidden=!!folder;const finish=(ok:boolean)=>{d.close();resolve(ok);};$('replace-cancel').onclick=()=>finish(false);$('replace-yes').onclick=()=>finish(true);$('replace-save').onclick=()=>{saveProject();finish(true);};d.oncancel=()=>resolve(false);d.showModal();});}
 async function choose(items:Candidate[]):Promise<Candidate|null>{if(items.length===1)return items[0];return new Promise(resolve=>{const d=$<HTMLDialogElement>('choose-dialog');$('choices').replaceChildren();items.forEach((item,i)=>{const b=document.createElement('button');b.className='choice';b.textContent=`${/\.svg$/i.test(item.name)?'◇ SVG · empfohlen':'▧ Bild'} — ${item.name}`;b.onclick=()=>{d.close();resolve(item);};$('choices').append(b);if(i===0)b.autofocus=true;});d.onclose=()=>resolve(null);d.showModal();});}
 async function choosePDF(pdf:LocalPDF):Promise<number|'all'|null>{
   if(pdf.pages===1)return 1;
@@ -1087,7 +1087,7 @@ let autoUsageFor='';
 function renderResults(){
   const p=project,available=!!p&&hasValues(p);$<HTMLButtonElement>('results-toggle').disabled=!available||busy;
   if(!available&&showResults)showResults=false;
-  {const tt=$<HTMLButtonElement>('trace-toggle'),da=!!p?.plan.trace&&!traceEmpty(p.plan.trace);tt.hidden=!da;tt.disabled=busy;tt.setAttribute('aria-pressed',String(da&&showTrace));const tv=$<HTMLButtonElement>('trace-vergleich');tv.hidden=!da;tv.disabled=busy||cropping;}
+  {const tt=$<HTMLButtonElement>('trace-toggle'),da=!!p?.plan.trace&&!traceLeer(p.plan.trace);tt.hidden=!da;tt.disabled=busy;tt.setAttribute('aria-pressed',String(da&&showTrace));const tv=$<HTMLButtonElement>('trace-vergleich');tv.hidden=nichtsZuPruefen(p?.plan.trace);tv.disabled=busy||cropping;}   // Schalter auch bei einer Nachzeichnung nur aus Objekten; der Vergleich braucht Räume
   $('results-toggle').setAttribute('aria-pressed',String(showResults));$('results-section').hidden=!showResults;
   $('view-field').hidden=!p;const opt=$<HTMLOptionElement>('view-results');opt.disabled=!available;opt.textContent=available?'Ergebniskarte':'Ergebniskarte (erst nach Import der Laborwerte)';if(!available)input('view').value='plan';
   const legend=$('result-legend');legend.hidden=!showResults;
