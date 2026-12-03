@@ -9,7 +9,7 @@ registerHooks({
  load(url,context,next){if(url.endsWith('.ts'))return{format:'module',source:stripTypeScriptTypes(readFileSync(fileURLToPath(url),'utf8'),{mode:'transform'}),shortCircuit:true};return next(url,context);}
 });
 // „_Ergebnisse.json“ aus ResultKit lesen und als Laborbericht in die gewohnte Übernahme geben. Synthetische Daten.
-const {liesErgebnisse,berichtAlsReport,standKennung,planHinterResultKit,hinterText}=await import('../src/ergebnisse.ts');
+const {liesErgebnisse,berichtAlsReport,standKennung,planHinterResultKit,hinterText,einfaerbbar,einfaerbenText,faerbtPunkt}=await import('../src/ergebnisse.ts');
 const {applyLabImport}=await import('../src/lab-provenance.ts');
 const {createProject}=await import('../src/model.ts');
 const {labErgebnisse,labRows}=await import('./lab-fixtures.mjs');
@@ -94,4 +94,57 @@ ok('Plan hinter ResultKit: ersetzter Bericht, neuer Bericht, gleiche Nummer endg
  assert.deepEqual(planHinterResultKit([o('AR-5',true)],[o('AR-5',true),o('AR-6')],datei([['AR-5',true],['AR-6']],[{bericht:'AR-5',durch:['AR-6']}])).ersetzt,[]);
 });
 ok('Dateistand wie in ResultKit',()=>{assert.equal(standKennung([{name:'b.xml',size:1,t:2},{name:'a.pdf',size:3,t:4}]),'a.pdf|3|4\nb.xml|1|2');});
+// 2.8.0: Plan schon gezeichnet (Punkte aus LabelKit, ohne Werte), Ergebnisse kommen später über ResultKits Übernahme.
+{const W=[{p:'Chlorid',r:'7,2',u:'µg/cm²'}];
+ const zeile=(n,o={})=>({label:`P${n}`,ref:`Probe ${n}`,desc:`EG Raum ${n}, Wand`,art:'Chlorid · Wischprobe',...o});
+ const bericht=(nr,proben,o={})=>({id:nr,bericht:nr,labor:'Testlabor',auftragsreferenz:'99.9001',sources:{xml:`${nr}.xml`},...o,proben});
+ const datei=bs=>liesErgebnisse(JSON.stringify({format:'spektron-ergebnisse',version:1,projekt:'99.9001',uebernommen:'2099-01-01T00:00:00Z',vollstaendig:true,stand:'',offen:[],berichte:bs}));
+ const leer=()=>({format:'probenplan',version:4,plan:{name:'x',width:100,height:100,data:''},markers:[],nextSample:1,nextFire:1,report:'99.9001',date:''});
+ // Plan wie nach „Proben übernehmen …“ aus LabelKit und Setzen aller Punkte
+ const gezeichnet=(nrs,o={})=>{let p=leer();const r={rows:nrs.map(n=>zeile(n)),bericht:'',labor:'LabelKit (Probenerfassung)',auftragsreferenz:'99.9001',sources:{},quelle:'x_Daten.json',expected:nrs.length,herkunft:'labelkit',batch:''};
+  p=applyLabImport(p,r,new Map());p.markers=p.pending.map((x,i)=>{const {label,typ,shape,surface,raum,...lab}=x;return {id:`m${i}`,kind:'sample',label,note:o[label]??x.desc,x:i,y:i,lx:i,ly:i,lab};});p.pending=[];return p;};
+ ok('a: gesetzte Punkte ohne Werte + ResultKit hat Werte → „Ergebnisse sind da – 3 gesetzte Punkte …“',()=>{
+  const p=gezeichnet([1,2,3]),e=datei([bericht('AR-1',[1,2,3].map(n=>zeile(n,{labNr:`L${n}`,werte:W})))]);
+  assert.equal(planHinterResultKit([],p.labReports,e).neu.length,0,'die bisherige Leiste bleibt stumm');
+  assert.equal(hinterText(planHinterResultKit(p.labReports,p.labReports,e)),'','LabelKit-Herkunft zählt weiter nicht');
+  const f=einfaerbbar(p,e);assert.deepEqual(f,{punkte:['P1','P2','P3'],neu:[]});
+  assert.equal(einfaerbenText(f),'Ergebnisse sind da – 3 gesetzte Punkte können jetzt eingefärbt werden.');
+  assert.equal(einfaerbenText(einfaerbbar(gezeichnet([1]),datei([bericht('AR-1',[zeile(1,{werte:W})])]))),'Ergebnisse sind da – 1 gesetzter Punkt kann jetzt eingefärbt werden.');
+  // nach der Übernahme kennt der Plan den Bericht → still
+  const r=berichtAlsReport(e.berichte[0]),q=applyLabImport(p,r,new Map(r.rows.map(x=>[x,'update'])));
+  assert.ok(q.markers.every(m=>m.lab.werte?.length));assert.deepEqual(einfaerbbar(q,e),{punkte:[],neu:[]});
+ });
+ ok('ohne Werte in ResultKit für die gesetzten Punkte bleibt es still (auch: nur Import, keine Übernahme in ResultKit)',()=>{
+  const p=gezeichnet([1,2]);
+  assert.deepEqual(einfaerbbar(p,datei([])),{punkte:[],neu:[]},'ResultKit hat noch nichts übernommen');
+  assert.deepEqual(einfaerbbar(p,datei([bericht('AR-1',[zeile(1),zeile(2)])])),{punkte:[],neu:[]},'Bericht ohne Messwerte');
+  assert.deepEqual(einfaerbbar(p,datei([bericht('AR-1',[zeile(7,{werte:W})])])),{punkte:[],neu:[]},'Werte nur für andere Proben');
+  assert.equal(einfaerbenText({punkte:[],neu:['P7']}),'');
+  // Punkt von Hand (ohne Labordaten) wird nie eingefärbt
+  const hand=leer();hand.markers=[{id:'h',kind:'sample',label:'P1',note:'EG Raum 1, Wand',x:1,y:1,lx:1,ly:1}];
+  assert.deepEqual(einfaerbbar(hand,datei([bericht('AR-1',[zeile(1,{werte:W})])])).punkte,[]);
+ });
+ ok('b: erste Übernahme aus LabelKit – Zeilen ohne Werte färben nie',()=>{
+  const p=gezeichnet([1]);assert.equal(faerbtPunkt(p.markers[0],zeile(1)),false);
+ });
+ ok('c: gemischt – gesetzte Punkte und neue Proben im selben Bericht',()=>{
+  const p=gezeichnet([1,2]),e=datei([bericht('AR-1',[1,2,3,4].map(n=>zeile(n,{werte:W})))]);
+  const f=einfaerbbar(p,e);assert.deepEqual(f,{punkte:['P1','P2'],neu:['P3','P4']});
+  assert.equal(einfaerbenText(f),'Ergebnisse sind da – 2 Punkte einfärben · 2 neue Proben setzen.');
+  // schon offen in „Noch zu platzieren“ ist nicht „neu“
+  p.pending=[{...zeile(3)}];assert.deepEqual(einfaerbbar(p,e).neu,['P4']);
+ });
+ ok('d: B4 – abweichende Beschreibung am Punkt zählt nicht mit',()=>{
+  const p=gezeichnet([1,2,3],{P2:'OG Bad, Decke'}),e=datei([bericht('AR-1',[1,2,3].map(n=>zeile(n,{werte:W})))]);
+  assert.deepEqual(einfaerbbar(p,e).punkte,['P1','P3']);
+  const nurB4=gezeichnet([2],{P2:'OG Bad, Decke'});assert.deepEqual(einfaerbbar(nurB4,datei([bericht('AR-1',[zeile(2,{werte:W})])])).punkte,[],'nur B4-Zeilen → still');
+ });
+ ok('e: Plan mit Werten aus Bericht 1, zweiter Bericht mit neuen Proben → bisherige Leiste, kein neuer Fall',()=>{
+  let p=gezeichnet([1,2]);const e1=datei([bericht('AR-1',[1,2].map(n=>zeile(n,{werte:W})))]),r1=berichtAlsReport(e1.berichte[0]);
+  p=applyLabImport(p,r1,new Map(r1.rows.map(x=>[x,'update'])));
+  const e2=datei([...e1.berichte,bericht('AR-2',[3,4].map(n=>zeile(n,{werte:W})))]);
+  assert.deepEqual(einfaerbbar(p,e2),{punkte:[],neu:[]});
+  assert.match(hinterText(planHinterResultKit(p.labReports.filter(r=>r.bericht),p.labReports,e2)),/^Neuerer Laborstand in ResultKit: Prüfbericht AR-2 ist in ResultKit übernommen/);
+ });
+}
 console.log(`${n} Prüfungen ResultKit-Übergabe bestanden`);

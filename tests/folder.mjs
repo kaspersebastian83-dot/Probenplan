@@ -63,9 +63,23 @@ try{
   await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});await page.waitForTimeout(900);
   const file=await saved(page);assert.equal(file.markers[0].lab.desc,'Küche, Fensterbank, 400 cm²');assert.deepEqual(file.pending.map(r=>[r.label,r.ref,r.desc,r.art,r.datum]),[['P2','Probe 2','Flur, Wand, 100 cm²','Chlorid · Wischprobe','2026-10-15']]);
  });
+ await check('2.8.0: Punkt aus LabelKit ohne Werte, ResultKit hat übernommen → Leiste „Ergebnisse sind da“ (gemischt), Knopf öffnet denselben Dialog',async()=>{
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('#resultkit-warning:not([hidden])').waitFor();
+  assert.equal((await page.locator('#resultkit-warning-text').textContent()).trim(),'⚠ Ergebnisse sind da – 1 Punkt einfärben · 7 neue Proben setzen.');
+  assert.equal((await page.locator('#resultkit-warning-go').textContent()).trim(),'Ergebnisse an die Punkte übernehmen →');
+  await page.locator('#resultkit-warning-go').click();await page.locator('#lab-folder-dialog [data-ergebnis]',{hasText:'AR-999.xml'}).waitFor();await page.locator('#lab-folder-dialog .close').click();
+ });
  await check('Laborbericht aus „Laborergebnisse“ ergänzt die LabelKit-Proben per „Alle Konflikte: Aktualisieren“',async()=>{
-  await pk.proben(page);await page.locator('#lab-folder-dialog [data-ergebnis]',{hasText:'AR-999.xml'}).click();await page.locator('#lab-review').waitFor();await page.locator('#lab-update-all:visible').click();
+  await pk.proben(page);await page.locator('#lab-folder-dialog [data-ergebnis]',{hasText:'AR-999.xml'}).click();await page.locator('#lab-review').waitFor();
+  // 2.8.0: Zeile oben; Sammelknopf behält „Alle Konflikte: Aktualisieren“, weil er auch die offene P2 trifft
+  assert.equal((await page.locator('#lab-einfaerben').textContent()).trim(),'1 Probe ist schon im Plan gesetzt. Die Punkte bleiben, wo sie sind – sie bekommen nur Werte und Farbe. 7 neue Proben kommen in die Liste zum Setzen.');
+  assert.equal((await page.locator('#lab-update-all').textContent()).trim(),'Alle Konflikte: Aktualisieren');
+  assert.equal(await page.locator('[data-lab-row="0"] .lab-conflict option[value=update]').textContent(),'Werte an den Punkt übernehmen');
+  assert.equal(await page.locator('[data-lab-row="1"] .lab-conflict option[value=update]').textContent(),'Notiz, Labordaten und Herkunft ersetzen');
+  await page.locator('#lab-update-all:visible').click();
   await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});
+  await page.locator('#toast',{hasText:'1 Punkt hat jetzt Werte und Farben. 7 neue Proben stehen zum Setzen in der Liste. Für die Farben in einer Datei: in ③ die Ergebniskarte ausgeben.'}).waitFor({state:'attached'});
+  assert.ok(await page.locator('#resultkit-warning').isHidden(),'Bericht jetzt im Plan → Leiste weg');
   await page.waitForTimeout(900);const file=await saved(page);assert.equal(file.pending.length,8);const p2=file.pending.find(r=>r.label==='P2');assert.ok(p2.labNr&&p2.werte?.length,'P2 mit Labordaten');assert.ok(file.markers[0].lab.werte?.length,'P1 mit Messwerten');
  });
  await check('Neuerer Stand in ResultKit (Bericht ersetzt): Warnleiste, Knopf öffnet „Proben übernehmen …“; wieder aktuell → weg',async()=>{
@@ -73,7 +87,7 @@ try{
   const roh=JSON.parse(labErgebnisse());const alt=roh.berichte[0].bericht;roh.berichte[0]={...roh.berichte[0],id:'b2',bericht:'AR-1000',sources:{xml:'AR-1000.xml'}};roh.ersetzt=[{bericht:alt,durch:['AR-1000']}];
   await fs(page,'write',[NAME,'Laborergebnisse'],'_Ergebnisse.json',JSON.stringify(roh));await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.locator('#resultkit-warning:not([hidden])').waitFor();
-  assert.match(await page.locator('#resultkit-warning-text').textContent(),new RegExp(`${alt} ist in ResultKit ersetzt durch AR-1000\\. Im Plan stehen noch die alten Werte`));
+  assert.match(await page.locator('#resultkit-warning-text').textContent(),new RegExp(`${alt} ist in ResultKit ersetzt durch AR-1000\\. Im Plan stehen noch die alten Werte`));assert.equal((await page.locator('#resultkit-warning-go').textContent()).trim(),'Proben übernehmen …','bisheriger Fall: Knopf wie bisher');
   await page.locator('#resultkit-warning-go').click();await page.locator('#lab-folder-dialog [data-ergebnis]',{hasText:'AR-1000'}).waitFor();await page.locator('#lab-folder-dialog .close').click();
   await fs(page,'write',[NAME,'Laborergebnisse'],'_Ergebnisse.json',labErgebnisse());await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.locator('#resultkit-warning').waitFor({state:'hidden'});

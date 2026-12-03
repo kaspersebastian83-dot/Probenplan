@@ -3,7 +3,7 @@
 // (Räume, verbundener Raum, schräge Wand, Tür, Fenster, geprüft, Schalter „Nachgezeichnete Räume zeigen“ an) und die Anlage noch einmal.
 // Erwartet: alle Bilder (Planseite, Lageausschnitte) bytegleich, der Text gleich – bis auf die Prüfsumme und den Stand der PlanKit-Datei
 // im Prüfprotokoll (die Datei enthält jetzt die Nachzeichnung; diese eine Zeile MUSS sich ändern). Nur Chromium (Ordnerzugriff).
-// PNG und PDF vergleicht nachzeichnen-waende-browser.mjs. ANLAGE_DUMP=<Ordner> legt beide .docx zur Sichtprüfung ab.
+// PNG und PDF vergleicht nachzeichnen-waende-browser.mjs (mit Objekten: objekte-browser.mjs). Ab 2.10.0 zusätzlich: dieselbe Anlage mit Objekten in der Nachzeichnung. ANLAGE_DUMP=<Ordner> legt beide .docx zur Sichtprüfung ab.
 import * as pk from './pk-ui.mjs';
 import {chromium,openExport} from './runtime.mjs';
 import {labXML,labRows,labErgebnisse} from './lab-fixtures.mjs';
@@ -91,6 +91,27 @@ try{
   assert.ok(anders.some(([x])=>/^[0-9a-f]{64}$/.test(x)),'die Prüfsumme der PlanKit-Datei hat sich geändert (sie enthält jetzt die Nachzeichnung)');
   const t=b.join('\n');assert.doesNotMatch(t,/Nachzeichnung|nachgezeichnet|geprüft am/,'die Nachzeichnung wird in der Anlage nirgends genannt');
   assert.equal((ohne['word/document.xml'].toString('utf8').match(/<wp:docPr /g)||[]).length,(mit['word/document.xml'].toString('utf8').match(/<wp:docPr /g)||[]).length);
+ });
+ await check('Objekte in der Nachzeichnung (2.10.0): Anlage mit und ohne Objekte – alle Bilder bytegleich, Text gleich bis auf Prüfsumme/Stand; Format 9, „geprüft“ bleibt',async()=>{
+  await pk.vorbereiten(page,'trace-edit');await page.locator('#trace-actions').waitFor();
+  await page.locator('[data-trace-tool="object"]').click();await drag(page,[100,120],[300,220]);await page.waitForFunction(()=>document.activeElement?.id==='trace-obj-name');
+  await page.locator('#trace-obj-name').fill('Schaltschrank 1');await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+  await page.locator('[data-obj-ziel="trace"][data-obj-form="round"]').click();await drag(page,[1000,700],[1100,800]);await page.waitForFunction(()=>document.activeElement?.id==='trace-obj-name');
+  await page.locator('#trace-obj-name').fill('Tank');await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+  await page.locator('#trace-done').click();await page.locator('#trace-later').click();await page.locator('#trace-actions').waitFor({state:'hidden'});
+  if(await page.locator('#trace-nicht-jetzt').isVisible())await page.locator('#trace-nicht-jetzt').click();if(await page.locator('#trace-proben-zu').isVisible())await page.locator('#trace-proben-zu').click();
+  let p;for(let i=0;i<120;i++){p=await lesen();if(p.plan.trace?.objects?.length===2)break;await page.waitForTimeout(250);}
+  assert.equal(p.plan.trace.objects.length,2);assert.equal(p.version,9);assert.equal(p.plan.trace.checked.by,'Ben','Objekte nehmen „geprüft“ nicht weg');
+  assert.deepEqual(p.markers,vorher.markers,'Proben unverändert');assert.equal(p.plan.data,vorher.plan.data,'Planbild unverändert');
+  const obj=await anlage('Anlage 3');
+  assert.deepEqual(Object.keys(obj).sort(),Object.keys(mit).sort());
+  for(const n of Object.keys(mit))if(n!=='word/document.xml'&&n!=='docProps/core.xml')assert.equal(Buffer.compare(mit[n],obj[n]),0,`${n} bytegleich`);
+  const a=text(mit['word/document.xml'].toString('utf8')).split('\n'),b=text(obj['word/document.xml'].toString('utf8')).split('\n');assert.equal(a.length,b.length);
+  const kopf=a.findIndex(z=>z.includes(`Pläne/${datei}`)),anders=a.map((z,i)=>[z,b[i],i]).filter(([x,y])=>x!==y);
+  for(const [x,y,i] of anders){assert.ok(i>kopf&&i<=kopf+4,`Unterschied nur am Eintrag der PlanKit-Datei (Zeile ${i})`);
+   assert.ok((/^[0-9a-f]{64}$/.test(x)&&/^[0-9a-f]{64}$/.test(y))||(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(x)&&/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(y)),`nur Prüfsumme oder Stand: „${x}“ / „${y}“`);}
+  assert.ok(anders.some(([x])=>/^[0-9a-f]{64}$/.test(x)),'Prüfsumme der PlanKit-Datei geändert (sie enthält jetzt Objekte)');
+  assert.doesNotMatch(b.join('\n'),/Schaltschrank 1|Tank/,'Objekte stehen nirgends in der Anlage');
  });
  assert.deepEqual(errors,[],'keine Seitenfehler');
 }finally{await browser.close();}

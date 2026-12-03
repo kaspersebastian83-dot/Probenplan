@@ -3,7 +3,8 @@
 // über die gewohnte Prüftabelle (applyLabImport). Die Datei schreibt nur ResultKit – PlanKit liest sie nur.
 // Feldnamen der Berichte wie PlanKits LabOrigin/LabSample (ResultKit src/ergebnisse.ts, dort identisch halten).
 import {blankReport,referenceLabel,type LabReport} from './labreport';
-import {MAX_RAUM,type LabOrigin,type LabSample,type Surface} from './model';
+import {MAX_RAUM,allMarkers,type LabData,type LabOrigin,type LabSample,type Project,type Surface} from './model';
+import {beschreibungWeichtAb,hasLabResult} from './lab-provenance';
 
 export const ERGEBNIS_DATEI='_Ergebnisse.json';
 export interface ErgebnisBericht extends LabOrigin {proben:LabSample[]}
@@ -78,3 +79,35 @@ export function hinterText(h:{ersetzt:{alt:string;neu:string[]}[];neu:string[]})
  if(!teile.length)return '';
  return `Neuerer Laborstand in ResultKit: ${teile.join('; ')}.${h.ersetzt.length?' Im Plan stehen noch die alten Werte.':''} Über „Proben übernehmen …“ aktualisieren – platzierte Proben bleiben, wo sie sind.`;
 }
+
+/* ===== 2.8.0: Plan schon gezeichnet, Ergebnisse kommen später =====
+   Gesetzte Probenpunkte, deren Labordaten nur aus LabelKit stammen (kein Messwert, keine Labor-Nr., kein Bericht), und ResultKit führt
+   nach seiner Übernahme („_Ergebnisse.json“ – ein bloßer Import in ResultKit schreibt sie nicht) Werte für genau diese P-Nummern in
+   einem Prüfbericht, den der Plan noch nicht kennt. Nur lesen und zählen – kein neues Feld, die Übernahme selbst bleibt applyLabImport. */
+const berichtKey=(b:{bericht:string;vorlaeufig?:boolean})=>`${b.bericht}|${b.vorlaeufig?1:0}`;
+/** Würde diese Berichtszeile einen gesetzten Punkt ohne Laborergebnis einfärben? Ohne Werte nie; weicht die Beschreibung am Punkt ab
+ *  (B4, dieselbe Regel wie im Dialog „Laborproben prüfen“), zählt die Zeile nicht – sie bleibt gelb und wird einzeln gewählt. */
+export function faerbtPunkt(m:{note?:string;lab?:LabData},row:{desc:string;art?:string;werte?:unknown[]}):boolean{
+ if(!m.lab||hasLabResult(m.lab)||!row.werte?.length)return false;
+ const art=row.art||m.lab.art||'';
+ return ![m.note,m.lab.desc].map(t=>(t||'').trim()).filter(Boolean).some(t=>beschreibungWeichtAb(t,row.desc,art));
+}
+/** punkte: gesetzte Punkte, die ein noch unbekannter ResultKit-Bericht einfärben würde (P-Nummern, ohne B4-Zeilen).
+ *  neu: Proben mit Werten aus diesen Berichten, die weder als Punkt noch in „Noch zu platzieren“ stehen. Ohne punkte bleibt alles still. */
+export function einfaerbbar(p:Project,e:Ergebnisse):{punkte:string[];neu:string[]}{
+ const bekannt=new Set((p.labReports||[]).map(berichtKey)),marker=new Map(allMarkers(p).filter(m=>m.kind==='sample').map(m=>[m.label.toUpperCase(),m] as const));
+ const offen=new Set((p.pending||[]).map(r=>r.label.toUpperCase())),punkte=new Set<string>(),neu=new Set<string>();
+ const berichte=e.berichte.filter(b=>b.bericht.trim()&&!bekannt.has(berichtKey(b)));
+ for(const b of berichte)for(const row of b.proben){const m=marker.get(row.label.toUpperCase());if(m&&faerbtPunkt(m,row))punkte.add(m.label);}
+ if(!punkte.size)return {punkte:[],neu:[]};
+ for(const b of berichte)for(const row of b.proben){const l=row.label.toUpperCase();if(row.werte?.length&&l&&!marker.has(l)&&!offen.has(l))neu.add(row.label);}
+ return {punkte:[...punkte],neu:[...neu]};
+}
+/** Satz für die Warnleiste im Fall „Ergebnisse sind da“; leer ohne Punkte. Gemischt: beide Teile nebeneinander. */
+export function einfaerbenText(f:{punkte:string[];neu:string[]}):string{
+ const n=f.punkte.length,m=f.neu.length;if(!n)return '';
+ if(m)return `Ergebnisse sind da – ${n} ${n===1?'Punkt':'Punkte'} einfärben · ${m} neue ${m===1?'Probe':'Proben'} setzen.`;
+ return `Ergebnisse sind da – ${n} ${n===1?'gesetzter Punkt kann':'gesetzte Punkte können'} jetzt eingefärbt werden.`;
+}
+export const EINFAERBEN_KNOPF='Ergebnisse an die Punkte übernehmen →';
+/* ===== Ende 2.8.0 ===== */

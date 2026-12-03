@@ -53,7 +53,7 @@ for(const engine of engines){
 
   await check(`${engine}: Leiste – fünf Werkzeuge mit Wort, ein Satz Anleitung, nirgends ein Maß`,async()=>{
    await oeffnen();
-   assert.deepEqual(await page.locator('#trace-tools button').allTextContents(),['▭ Raum','╱ Wand','◠ Tür','▭▭ Fenster','↖ Auswählen']);
+   assert.deepEqual(await page.locator('#trace-tools button').allTextContents(),['▭ Raum','╱ Wand','◠ Tür','▭▭ Fenster','◫ Objekt','↖ Auswählen']);
    for(const t of ['room','wall','door','window','select']){await werkzeug(page,t);const satz=await page.locator('#trace-hint').textContent();
     assert.ok(satz.length>20&&satz.length<190,`ein kurzer Satz (${t})`);assert.doesNotMatch(satz,/[.!?]\s+\S/,`genau ein Satz (${t})`);assert.doesNotMatch(satz,KEIN_MASS,`kein Maß im Hinweis (${t})`);}
    assert.doesNotMatch(await page.locator('#trace-actions').textContent(),KEIN_MASS);

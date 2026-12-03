@@ -7,10 +7,12 @@
    joins: dieses Rechteck gehört ausdrücklich zu einem anderen Raum (Kennung des Hauptrechtecks) – gleiche Namen allein verbinden nichts. */
 import type {Point,Rect} from './model';
 import type {SketchOpening,SketchWall} from './sketch';
+import {cropObjects,minObjectTrace,objectAt,objectPoints,objectsField,rotateObjects,validateObjects,OBJECTS_FORMAT,type PlanObject} from './objekte';
 
 export interface TraceRoom {id:string;name:string;x:number;y:number;w:number;h:number;fire?:true;joins?:string}
 export interface TraceCheck {date:string;by:string}
-export interface Trace {rooms:TraceRoom[];walls:SketchWall[];openings:SketchOpening[];checked?:TraceCheck}
+/** objects (ab 2.10.0, Projektformat 9): Geräte und Einbauten – nur vorhanden, wenn es welche gibt. Sie gehören nicht zur geprüften Geometrie. */
+export interface Trace {rooms:TraceRoom[];walls:SketchWall[];openings:SketchOpening[];checked?:TraceCheck;objects?:PlanObject[]}
 export const MAX_TRACE_ROOMS=200,MAX_TRACE_WALLS=1000,MAX_TRACE_OPENINGS=400,MAX_KUERZEL=40;
 /** Kleinster Raum als Anteil der längeren Planseite (es gibt keine Zentimeter). */
 export const MIN_ROOM_SHARE=.012;
@@ -19,14 +21,19 @@ const r2=(v:number)=>Math.round(v*100)/100;
 const uid=()=>crypto.randomUUID();
 
 export const emptyTrace=():Trace=>({rooms:[],walls:[],openings:[]});
-export const cloneTrace=(t:Trace):Trace=>({rooms:t.rooms.map(r=>({...r})),walls:t.walls.map(w=>({...w})),openings:t.openings.map(o=>({...o})),...(t.checked?{checked:{...t.checked}}:{})});
-export const traceEmpty=(t:Trace|undefined)=>!t||!(t.rooms.length||t.walls.length||t.openings.length);
+export const cloneTrace=(t:Trace):Trace=>({rooms:t.rooms.map(r=>({...r})),walls:t.walls.map(w=>({...w})),openings:t.openings.map(o=>({...o})),...(t.checked?{checked:{...t.checked}}:{}),...objectsField(t.objects)});
+/** Zwei Begriffe (ab 2.10.0):
+ *  • leer: gar nichts – keine Räume, Wände, Türen, Fenster und keine Objekte. Dann gibt es keine Nachzeichnung (plan.trace fällt weg).
+ *  • nichts zu prüfen: keine Räume, Wände, Türen, Fenster – Objekte zählen nicht. Dann gibt es keinen Prüfschritt und kein „geprüft“.
+ *  Eine Nachzeichnung nur aus Objekten ist also nicht leer (bleibt erhalten), hat aber nichts zu prüfen. */
+export const traceLeer=(t:Trace|undefined)=>!t||!(t.rooms.length||t.walls.length||t.openings.length||t.objects?.length);
+export const nichtsZuPruefen=(t:Trace|undefined)=>!t||!(t.rooms.length||t.walls.length||t.openings.length);
 /** Jede Änderung an der Geometrie nimmt „geprüft“ weg (Umbenennen und Brandraum nicht). */
 export function uncheck(t:Trace){delete t.checked;}
 export function setChecked(t:Trace,date:string,by:string){
   const k=by.replace(/\s+/g,' ').trim();
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!k||k.length>MAX_KUERZEL)throw Error('Bitte ein Kürzel angeben (wer prüft).');
-  if(traceEmpty(t))throw Error('Die Nachzeichnung ist noch leer.');
+  if(nichtsZuPruefen(t))throw Error('Die Nachzeichnung ist noch leer.');
   t.checked={date,by:k};
 }
 
@@ -227,9 +234,10 @@ export function moveTraceOpening(t:Trace,id:string,dx:number,dy:number,from:Sket
   const m=lot(g,from),mitte=Math.max(o.w/2,Math.min(m.len-o.w/2,m.along+dx*m.ux+dy*m.uy)),alt={x:o.x,y:o.y};
   o.x=r2(g.x1+m.ux*mitte);o.y=r2(g.y1+m.uy*mitte);if(ueberlappt(t,o)){o.x=alt.x;o.y=alt.y;return;}uncheck(t);
 }
-/** Element unter dem Punkt: Türen/Fenster, freie Wände, dann Räume (zuletzt gezeichnete zuerst). tol in Planeinheiten. */
-export function traceHit(t:Trace,p:Point,tol:number):{type:'room'|'wall'|'opening';id:string}|null{
+/** Element unter dem Punkt: Türen/Fenster, Objekte, freie Wände, dann Räume (zuletzt gezeichnete zuerst). tol in Planeinheiten. */
+export function traceHit(t:Trace,p:Point,tol:number):{type:'room'|'wall'|'opening'|'object';id:string}|null{
   for(const o of t.openings){const r=-o.a*Math.PI/180,dx=p.x-o.x,dy=p.y-o.y,lx=dx*Math.cos(r)-dy*Math.sin(r),ly=dx*Math.sin(r)+dy*Math.cos(r);if(Math.abs(lx)<=o.w/2&&Math.abs(ly)<=tol)return {type:'opening',id:o.id};}
+  const obj=objectAt(t.objects,p);if(obj)return {type:'object',id:obj.id};   // Objekte liegen über Räumen und Wänden
   let wand:SketchWall|null=null,d=tol;for(const w of t.walls){const x=lot(w,p).d;if(x<=d){wand=w;d=x;}}
   if(wand)return {type:'wall',id:wand.id};
   const r=rectAt(t,p);return r?{type:'room',id:r.id}:null;
@@ -263,11 +271,12 @@ export function rotateTrace(t:Trace,direction:1|-1,w:number,h:number){
   for(const r of t.rooms){const a=turn(r.x,r.y),b=turn(r.x+r.w,r.y+r.h);r.x=r2(Math.min(a.x,b.x));r.y=r2(Math.min(a.y,b.y));const rw=r.w;r.w=r.h;r.h=rw;}
   for(const wl of t.walls){const a=turn(wl.x1,wl.y1),b=turn(wl.x2,wl.y2);wl.x1=r2(a.x);wl.y1=r2(a.y);wl.x2=r2(b.x);wl.y2=r2(b.y);}
   for(const o of t.openings){const p=turn(o.x,o.y);o.x=r2(p.x);o.y=r2(p.y);o.a=r2(((o.a+direction*90+540)%360)-180);}
+  rotateObjects(t.objects,turn);   // Breite und Höhe tauschen, „Rund“ bleibt
 }
-/** Alle Punkte der Nachzeichnung: Raumecken, Wandenden und beide Enden jeder Öffnung (Mitte ± halbe Breite entlang ihrer Richtung) –
+/** Alle Punkte der Nachzeichnung: Raumecken, Wandenden, beide Ecken jedes Objekts und beide Enden jeder Öffnung (Mitte ± halbe Breite entlang ihrer Richtung) –
  *  ein Zuschnitt, der eine Tür oder ein Fenster durchschneidet, wird so abgelehnt statt sie still zu kappen. */
 export function tracePoints(t:Trace):Point[]{return [...t.rooms.flatMap(r=>[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y+r.h}]),...t.walls.flatMap(w=>[{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}]),
-  ...t.openings.flatMap(o=>{const a=o.a*Math.PI/180,dx=Math.cos(a)*o.w/2,dy=Math.sin(a)*o.w/2;return [{x:o.x-dx,y:o.y-dy},{x:o.x+dx,y:o.y+dy}];})];}
+  ...t.openings.flatMap(o=>{const a=o.a*Math.PI/180,dx=Math.cos(a)*o.w/2,dy=Math.sin(a)*o.w/2;return [{x:o.x-dx,y:o.y-dy},{x:o.x+dx,y:o.y+dy}];}),...objectPoints(t.objects)];}
 export const CROP_TRACE_ERROR='Der Zuschnitt muss die Nachzeichnung enthalten. Bitte einen größeren Ausschnitt wählen oder die Nachzeichnung vorher ändern/löschen.';
 /** Zuschnitt: verschieben; liegt etwas außerhalb, wird der Zuschnitt abgelehnt (wie bei Proben). */
 export function cropTrace(t:Trace,rect:Rect){
@@ -276,17 +285,20 @@ export function cropTrace(t:Trace,rect:Rect){
   for(const r of t.rooms){const x1=cx(r.x+r.w),y1=cy(r.y+r.h);r.x=cx(r.x);r.y=cy(r.y);r.w=r2(x1-r.x);r.h=r2(y1-r.y);}
   for(const w of t.walls){w.x1=cx(w.x1);w.y1=cy(w.y1);w.x2=cx(w.x2);w.y2=cy(w.y2);}
   for(const o of t.openings){o.x=cx(o.x);o.y=cy(o.y);}
+  cropObjects(t.objects,cx,cy);
 }
 /** Satz an „Ausrichten“ und „Entzerren“, solange es eine Nachzeichnung gibt. */
 export const LOCK_TRACE='Erst ausrichten, dann nachzeichnen – oder die Nachzeichnung löschen.';
 
 /* ---------- Projektdatei ---------- */
 /** Nachzeichnung aus einer Projektdatei prüfen. Ungültiges weist die Datei ab, statt still etwas zu verlieren. */
-export function validateTrace(raw:unknown,plan:{width:number;height:number}):Trace{
+/** objekte: Projektformat 9 – Objekte erlaubt (streng geprüft; ein leeres Feld fällt weg). */
+export function validateTrace(raw:unknown,plan:{width:number;height:number},objekte=false):Trace{
   const bad=():never=>{throw Error('Ungültige Nachzeichnung in der Projektdatei.');};
   const o=raw as Trace;if(!o||typeof o!=='object'||Array.isArray(o))bad();
   for(const k of ['rooms','walls','openings'] as const)if(!Array.isArray(o[k]))bad();
-  if(Object.keys(o).some(k=>!['rooms','walls','openings','checked'].includes(k)))bad();
+  if(o.objects!==undefined&&!objekte)throw Error(OBJECTS_FORMAT);
+  if(Object.keys(o).some(k=>!['rooms','walls','openings','checked','objects'].includes(k)))bad();
   if(o.rooms.length>MAX_TRACE_ROOMS||o.walls.length>MAX_TRACE_WALLS||o.openings.length>MAX_TRACE_OPENINGS)bad();
   const W=plan.width,H=plan.height,num=(v:unknown,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)&&v>=min-.01&&v<=max+.01;
   const id=(v:unknown):v is string=>typeof v==='string'&&/^[\w-]{1,80}$/.test(v),ids=new Set<string>();
@@ -299,10 +311,11 @@ export function validateTrace(raw:unknown,plan:{width:number;height:number}):Tra
   for(const r of rooms)if(r.joins){const m=rooms.find(x=>x.id===r.joins);if(!m||m===r||m.joins||m.name!==r.name||!!m.fire!==!!r.fire)bad();}
   const walls=o.walls.map(w=>{if(!w||typeof w!=='object')bad();once(w.id);if(!num(w.x1,0,W)||!num(w.x2,0,W)||!num(w.y1,0,H)||!num(w.y2,0,H)||Math.hypot(w.x2-w.x1,w.y2-w.y1)<=0)bad();return {id:w.id,x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2};});
   const openings=o.openings.map(x=>{if(!x||typeof x!=='object')bad();once(x.id);if((x.kind!=='door'&&x.kind!=='window')||(x.side!==1&&x.side!==-1)||!num(x.x,0,W)||!num(x.y,0,H)||!num(x.a,-360,360)||!(x.w>0)||!num(x.w,0,Math.max(W,H)))bad();return {id:x.id,kind:x.kind,x:x.x,y:x.y,a:x.a,w:x.w,side:x.side};});
+  const objects=o.objects!==undefined?validateObjects(o.objects,W,H,minObjectTrace(plan),bad,ids):undefined;
   let checked:TraceCheck|undefined;
   if(o.checked!==undefined){const c=o.checked;
     if(!c||typeof c!=='object'||Object.keys(c).some(k=>k!=='date'&&k!=='by')||typeof c.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(c.date)||Number.isNaN(Date.parse(c.date))||typeof c.by!=='string'||!c.by.trim()||c.by.length>MAX_KUERZEL)bad();
-    if(!(rooms.length||walls.length||openings.length))bad();
+    if(!(rooms.length||walls.length||openings.length))bad();   // „geprüft“ nur, wenn es etwas zu prüfen gibt – Objekte allein zählen nicht
     checked={date:c.date,by:c.by};}
-  return {rooms,walls,openings,...(checked?{checked}:{})};
+  return {rooms,walls,openings,...(checked?{checked}:{}),...objectsField(objects)};
 }
