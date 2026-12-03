@@ -1,5 +1,15 @@
 # Änderungen
 
+## 2.8.0 – 3. Dezember 2026 · Ergebnisse an schon gesetzte Punkte
+
+Prompt: `claude/plankit-ergebnisse-einfaerben-prompt.md`, Stand: `claude/plankit-ergebnisse-einfaerben-stand.md` im Spektron-Projekt. Anlass: Das Büro zeichnet den Plan, während die Proben beim Labor sind – dass PlanKit die Punkte danach einfärben kann, war nicht zu sehen.
+
+- **Neuer Fall der gelben Leiste:** Gesetzte Punkte aus LabelKit ohne Werte (keine Messwerte, keine Labor-Nr., kein Bericht) und ResultKit hat nach seiner Übernahme (`_Ergebnisse.json` – ein bloßer Import in ResultKit schreibt sie nicht) in einem Prüfbericht, den der Plan noch nicht kennt, Werte für genau diese P-Nummern → „Ergebnisse sind da – 3 gesetzte Punkte können jetzt eingefärbt werden.“, Knopf „Ergebnisse an die Punkte übernehmen →“ (gleiche Kennung `resultkit-warning-go`, öffnet denselben Dialog). Gemischt mit neuen Proben: „Ergebnisse sind da – 3 Punkte einfärben · 2 neue Proben setzen.“ Nur wenn die Leiste sonst stumm wäre – alle bisherigen Fälle (ersetzter oder neuer Bericht bei einem Plan mit Werten) bleiben wortgleich. Ohne Werte in ResultKit für die gesetzten Punkte bleibt sie still wie bisher.
+- **Dialog „Laborproben prüfen“:** oben „Diese Proben sind schon im Plan gesetzt. Die Punkte bleiben, wo sie sind – sie bekommen nur Werte und Farbe.“ (bzw. „3 Proben sind …“, „2 neue Proben kommen in die Liste zum Setzen.“); Wahl je Zeile „Werte an den Punkt übernehmen“; Sammelknopf „Werte an n Punkte übernehmen“, wenn er nur solche Punkte trifft (Kennung `lab-update-all` und Wirkung unverändert). B4 unverändert: weicht die Beschreibung am Punkt ab, ist die Zeile gelb, behält „Notiz, Labordaten und Herkunft ersetzen“, zählt nicht in n und der Sammelknopf lässt sie aus.
+- **Meldung danach:** „3 Punkte haben jetzt Werte und Farben. Ein schon gespeicherter Plan zeigt noch den Stand ohne Ergebnisse – in ③ neu ausgeben.“ (9 s). Der Satz steht immer – ob schon eine Ausgabe im Ordner liegt, weiß PlanKit nur innerhalb einer Sitzung.
+- Unverändert: `applyLabImport`, `mergeLab`, Bewertung, Skalen, Farben, Termine, Exportnamen, `.probenplan` (kein neues Feld). Neue reine Funktion `einfaerbbar` in `src/ergebnisse.ts`; `hasLabResult` in `src/lab-provenance.ts` nur exportiert.
+- Tests: `tests/ergebnisse.mjs` – „Plan ohne Laborwerte meldet nichts“ bleibt, neu die Fälle a–e und „ohne Werte in ResultKit still“; `tests/folder.mjs` – Leiste, Dialog, Wahl je Zeile, Meldung im Browser, bisheriger Fall mit altem Knopftext.
+
 ## 2.7.0 – 28. November 2026 · Ortstermin je Probe (mehrere Ortstermine, Stufe 3)
 
 Plan: `claude/plankit-ortstermine-plan.md` im Spektron-Projekt (Entscheidungen T1–T18, Prompt 2). Setzt BerichtKit 1.27.0 und Projektzentrale 1.56.0 voraus (lesen die Namen mit Termin).

@@ -50,7 +50,7 @@ export function originFromReport(report:LabReport,id=crypto.randomUUID()):LabOri
 }
 
 /** Trägt die Zeile Laborergebnisse (Messwerte, Labornummer oder Prüfberichtsnummer)? LabelKit-Zeilen tragen keine. */
-const hasLabResult=(r:LabData|undefined)=>!!(r&&(r.werte?.length||r.labNr||r.bericht));
+export const hasLabResult=(r:LabData|undefined)=>!!(r&&(r.werte?.length||r.labNr||r.bericht));
 const wertKey=(w:Wert)=>`${w.p}\u0000${w.u}`;
 /** „Aktualisieren“ ergänzt die Labordaten. Eine Zeile ohne Laborergebnis (LabelKit) lässt Messwerte, Labornummer und
  *  Bericht-Herkunft unverändert; fehlende Angaben leeren nichts. Derselbe Prüfbericht (gleiche Nummer, z. B. vorläufig →
