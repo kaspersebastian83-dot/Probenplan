@@ -3,6 +3,7 @@
 //    je Aktion ein Rückgängig-Schritt; Format 9 nur mit Objekten, nie herabgesetzt.
 //  • Wände rasten nicht an Objekten; „geprüft“ bleibt nach Objekt-Änderungen; eine Probe auf einem Objekt bekommt nichts vom Objekt.
 //  • Nachzeichnung nur aus Objekten: kein Prüfschritt, bleibt in der Datei, Schalter in ② da; „Nachzeichnung löschen …“ nimmt Objekte mit und nennt sie.
+//  • Namensliste: Startnamen, eigene zuerst (aus dem Browser nach Neuladen, aus einem anderen Plan im Projekt).
 import * as pk from './pk-ui.mjs';
 import {chromium,webkit,savedProject,downloadedProject,openExport} from './runtime.mjs';
 import {syntheticPNG} from './fixtures.mjs';
@@ -93,6 +94,25 @@ for(const engine of engines){
    for(let i=0;i<3;i++){const o=(await sk()).objects[0];await page.locator('[data-sketch-tool="select"]').click();await tap(page,o.x+o.w/2,o.y+o.h/2);await blur(page);await page.keyboard.press('Delete');}
    const p=await savedProject(page);assert.equal(p.plan.sketch.objects,undefined);assert.equal(p.version,9);
    for(let i=0;i<3;i++)await page.keyboard.press('Control+z');assert.equal((await sk()).objects.length,3,'Rückgängig holt sie zurück');
+  });
+  await check(`${engine}: Namensliste – Startnamen; danach eigene zuerst: aus dem Projekt und, nach Neuladen, aus dem Browser`,async()=>{
+   await page.locator('[data-sketch-tool="select"]').click();const o=(await sk()).objects.reduce((a,b)=>b.y>a.y?b:a);await tap(page,o.x+o.w/2,o.y+o.h/2);   // das unterste: sicher nicht unter der Leiste
+   assert.equal(await page.locator('#sketch-obj-name').getAttribute('list'),'objekt-namen');
+   let v=await vorschlaege(page);assert.deepEqual(v.slice(0,2).sort(),['Notstromaggregat 1','Tank'],'Namen aus diesem Projekt zuerst');
+   for(const n of START)assert.ok(v.includes(n),n);assert.equal(v.filter(x=>x==='Tank').length,1,'doppelte nur einmal');
+   await page.locator('#sketch-obj-name').fill('Kälteanlage Nord');await page.keyboard.press('Enter');
+   await page.locator('#sketch-done').click();await page.reload();await page.locator('#welcome').waitFor({state:'hidden'}).catch(()=>{});
+   // anderer Plan (Skizze als weiterer Plan) im selben Projekt: Namen aus dem ersten Plan und aus dem Browser stehen vor den Startnamen
+   await pk.schritt(page,1);await page.locator('#sheet-sketch').click();await page.locator('#sketch-actions').waitFor();
+   await page.locator('[data-sketch-tool="object"]').click();await drag(page,[200,700],[400,800]);await fokus(page,'sketch-obj-name');
+   v=await vorschlaege(page);assert.ok(v.indexOf('Kälteanlage Nord')>=0&&v.indexOf('Kälteanlage Nord')<v.indexOf('Notstromaggregat'),'Browser vor Startnamen');
+   assert.ok(v.indexOf('Tank')>=0&&v.indexOf('Tank')<v.indexOf('Notstromaggregat'),'Namen aus dem anderen Plan vor Startnamen');
+   await page.locator('#sketch-done').click();
+  });
+  await check(`${engine}: Skizze – Namensliste ohne Speicher im Browser: still weiter mit Projekt und Startnamen`,async()=>{
+   await page.evaluate(()=>{localStorage.setItem('plankit-objektnamen','kein json');});await page.reload();await page.locator('#welcome').waitFor({state:'hidden'});await page.locator('#sketch-edit').waitFor({state:'attached'});await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();
+   await page.locator('[data-sketch-tool="select"]').click();const o=(await sk()).objects?.reduce((a,b)=>b.y>a.y?b:a);if(o){await tap(page,o.x+o.w/2,o.y+o.h/2);const v=await vorschlaege(page);assert.ok(v.includes('Schaltschrank'));}
+   await page.locator('#sketch-done').click();await page.evaluate(()=>localStorage.removeItem('plankit-objektnamen'));
   });
   await page.close();
 

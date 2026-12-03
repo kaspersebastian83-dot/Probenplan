@@ -6,7 +6,7 @@
 import type {SketchOpening} from './sketch';
 import {ROOM_SIZES,edges,snapTo,extendSketch,trimSketch,addOpening,addRoom,addText,addWall,cloneSketch,hit,meters,moveRoom,moveText,moveWall,openingAt,removeRoom,removeWall,resizeCanvas,resizeRoom,roomFrom,setOpeningWidth,setWallLength,sketchPlan,sketchSVG,wallFrom,wallLength,parseRoomList,roomsFromList,quickSketchOn,setQuickSketch,TEXT_SIZES,type Sketch,type SketchKind,type SketchRoom,type SketchText,type SketchWall} from './sketch';
 import {escape,type Plan,type Point,type Project} from './model';
-import {addObject,duplicateObject,objectAt,minObjectTrace,moveObject,objectFrom,objectLabel,objectNameClean,resizeObject,setObjectRound,MIN_OBJECT,type PlanObject} from './objekte';
+import {addObject,duplicateObject,objectAt,merkeObjektname,objektnamenVorschlaege,minObjectTrace,moveObject,objectFrom,objectLabel,objectNameClean,resizeObject,setObjectRound,MIN_OBJECT,type PlanObject} from './objekte';
 import {addTraceOpening,addTraceRoom,addTraceWall,cloneTrace,joinTraceRoom,moveTraceOpening,moveTraceOpeningEnd,moveTraceRoom,moveTraceWall,moveTraceWallEnd,openingEnds,probenAbgleich,raeumeUebernehmen,rectAt,rectAtOutside,releaseDetached,mainRoom,removeTraceOpening,removeTraceRoom,removeTraceWall,renameTraceRoom,resizeTraceRoom,roomParts,setChecked,setTraceFire,traceLeer,nichtsZuPruefen,traceHit,traceOpeningOn,traceRoomAt,traceRoomFrom,traceEdges,snapEdge,traceSegments,traceSegNear,traceWallFrom,unjoinTraceRoom,type Trace,type TraceRoom,type TraceSeg} from './trace';
 export interface Kamera {x:number;y:number;width:number;height:number}
 /** Was der Editor von main.ts braucht. project/camera/busy/cropping sind lebende Werte (Getter/Setter in main.ts). */
@@ -70,7 +70,7 @@ let sketching:Arbeit|null=null;
    Kein Plan vorhanden: Räume als Rechtecke mit Maßen (Raster 10 cm, Einrasten an Wänden), freie auch schräge Wände,
    Türen und Fenster auf jeder Wand, freier Text. Ergebnis ist ein normaler SVG-Plan mit Maßstab; die Skizze bleibt am Plan. */
 /** „Objekt gewählt“ (ab 2.10.0): eine Zeile in der Leiste – Name, Rechteck · Rund, Duplizieren, Löschen. Ohne Auswahl beim Werkzeug „Objekt“ nur die Form für das nächste Objekt. */
-const objektZeile=(z:string)=>`<div class="align-row obj-fields" id="${z}-obj-fields" hidden><span id="${z}-obj-titel" class="obj-titel"></span><label id="${z}-obj-name-row">Name<input id="${z}-obj-name" maxlength="60" placeholder="z. B. Schaltschrank" autocomplete="off"></label><span class="sketch-tools" role="group" aria-label="Form"><button data-obj-form="rect" data-obj-ziel="${z}" aria-pressed="true">▭ Rechteck</button><button data-obj-form="round" data-obj-ziel="${z}" aria-pressed="false">◯ Rund</button></span><button id="${z}-obj-dup" title="Gleiches Objekt daneben (Name und Form bleiben)">Duplizieren</button><button id="${z}-obj-delete" class="danger">Löschen</button></div>`;
+const objektZeile=(z:string)=>`<div class="align-row obj-fields" id="${z}-obj-fields" hidden><span id="${z}-obj-titel" class="obj-titel"></span><label id="${z}-obj-name-row">Name<input id="${z}-obj-name" maxlength="60" placeholder="z. B. Schaltschrank" autocomplete="off" list="objekt-namen"></label><span class="sketch-tools" role="group" aria-label="Form"><button data-obj-form="rect" data-obj-ziel="${z}" aria-pressed="true">▭ Rechteck</button><button data-obj-form="round" data-obj-ziel="${z}" aria-pressed="false">◯ Rund</button></span><button id="${z}-obj-dup" title="Gleiches Objekt daneben (Name und Form bleiben)">Duplizieren</button><button id="${z}-obj-delete" class="danger">Löschen</button></div>`;
 const OBJ_HINT='Objekt: Rechteck oder Kreis aufziehen und benennen. Lang und schmal für Kanäle und Trassen.';
 const SKETCH_TOOLS:[SketchTool,string][]=[['room','▭ Raum'],['wall','╱ Wand'],['door','◠ Tür'],['window','▭▭ Fenster'],['object','◫ Objekt'],['text','T Text'],['select','↖ Auswählen']];
 $('stage').insertAdjacentHTML('beforeend',`<div id="sketch-actions" hidden><div class="align-row"><span class="sketch-tools" role="group" aria-label="Werkzeug">${SKETCH_TOOLS.map(([t,l])=>`<button data-sketch-tool="${t}" aria-pressed="${t==='room'}">${l}</button>`).join('')}</span><button id="sketch-done" class="primary">Skizze fertig ✓</button></div>
@@ -81,7 +81,7 @@ $('stage').insertAdjacentHTML('beforeend',`<div id="sketch-actions" hidden><div 
 <div class="align-row" id="sketch-wall-fields" hidden><label>Wandlänge<input id="sketch-wl" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-wall-angle"></span><button id="sketch-wall-delete" class="danger">Wand löschen</button></div>
 <div class="align-row" id="sketch-opening-fields" hidden><label><span id="sketch-ow-label">Breite</span><input id="sketch-ow" inputmode="decimal" size="5"> m</label><button id="sketch-door-flip">Aufschlag wechseln</button><button id="sketch-opening-delete" class="danger">Löschen</button></div>
 <div class="align-row" id="sketch-text-fields" hidden><label>Text<input id="sketch-text" maxlength="80"></label><label>Größe<select id="sketch-text-size">${TEXT_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button id="sketch-text-delete" class="danger">Text löschen</button></div>
-${objektZeile('sketch')}
+${objektZeile('sketch')}<datalist id="objekt-namen"></datalist>
 <div class="align-row" id="sketch-canvas-fields"><label>Zeichenfläche<input id="sketch-cw" inputmode="decimal" size="5"> ×<input id="sketch-ch" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-count"></span></div></div>`);
 const metersIn=(id:string)=>Number(input(id).value.replace(/\s/g,'').replace(',','.'))*100;
 /** Vorschau der Arbeitskopie im Planbild (ohne Projektänderung). */
@@ -111,9 +111,18 @@ function objektFelder(z:'sketch'|'trace',obj:PlanObject|undefined,anderes:boolea
   const sk=sketching!,zeigen=!!obj||(!anderes&&sk.tool==='object'&&!sk.pruefen),rund=obj?!!obj.round:letzteForm==='round';$(`${z}-obj-fields`).hidden=!zeigen;if(!zeigen)return false;
   $(`${z}-obj-titel`).textContent=obj?'Objekt gewählt':'Form für neue Objekte:';$(`${z}-obj-name-row`).hidden=!obj;$(`${z}-obj-dup`).hidden=!obj;$(`${z}-obj-delete`).hidden=!obj;
   if(obj&&document.activeElement!==input(`${z}-obj-name`))input(`${z}-obj-name`).value=obj.name;
+  if(obj)namenslisteFuellen();
   document.querySelectorAll<HTMLButtonElement>(`[data-obj-ziel="${z}"]`).forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.objForm==='round')===rund)));
   return true;
 }
+/** Vorschlagsliste am Namensfeld (O7, 12.6): Namen aus diesem Projekt (alle Pläne, Skizze und Nachzeichnung) und die zuletzt in diesem Browser benutzten,
+ *  danach die Startnamen. Nur neu aufbauen, wenn sich etwas ändert – eine offene Liste bleibt offen. */
+let namenStand='';
+function namenslisteFuellen(){const p=wirt.project,projekt:string[]=[];
+  for(const pl of p?[p.plan,...(p.sheets||[]).map(x=>x.plan)]:[])for(const o of [...(pl?.sketch?.objects||[]),...(pl?.trace?.objects||[])])projekt.push(o.name);
+  for(const o of sketching?.s.objects||[])projekt.push(o.name);
+  const liste=objektnamenVorschlaege(projekt),stand=liste.join('\n');if(stand===namenStand)return;namenStand=stand;
+  $('objekt-namen').replaceChildren(...liste.map(v=>{const o=document.createElement('option');o.value=v;return o;}));}
 function renderSketch(){
   const on=!!sketching&&!!wirt.project,nach=on&&sketching!.ziel==='nachzeichnung';$('sketch-actions').hidden=!on||nach;$('trace-actions').hidden=!nach;$('stage').classList.toggle('sketching',on&&!(nach&&sketching!.pruefen));if(!on){sketchLayer.replaceChildren();return;}
   if(nach){renderTrace();return;}
@@ -424,7 +433,7 @@ function objektAblegen(sk:Arbeit,o:PlanObject|null|undefined,d:Zug,feld:string){
 const objektFlaeche=(sk:Arbeit)=>sk.ziel==='skizze'?{W:sk.s.width,H:sk.s.height,versatz:50}:{W:wirt.project!.plan.width,H:wirt.project!.plan.height,versatz:r2(Math.max(wirt.project!.plan.width,wirt.project!.plan.height)*.01)};
 for(const z of ['sketch','trace'] as const){
   const name=input(`${z}-obj-name`);
-  name.onchange=()=>{const sk=sketching,o=selObject();if(!sk||!o||sk.pruefen)return;const v=objectNameClean(name.value);if(v===o.name){renderSketch();return;}sketchTry(()=>{o.name=v;});};
+  name.onchange=()=>{const sk=sketching,o=selObject();if(!sk||!o||sk.pruefen)return;const v=objectNameClean(name.value);if(v===o.name){renderSketch();return;}merkeObjektname(v);sketchTry(()=>{o.name=v;});};
   name.onkeydown=e=>{if(e.key==='Enter')name.blur();};
   $(`${z}-obj-dup`).onclick=()=>{const sk=sketching,o=selObject();if(!sk||!o||sk.pruefen)return;const {W,H,versatz}=objektFlaeche(sk);sketchTry(()=>{const neu=duplicateObject(liste(sk.s),o,versatz,W,H,r2);sk.sel={type:'object',id:neu.id};});};
   $(`${z}-obj-delete`).onclick=()=>removeSel();
