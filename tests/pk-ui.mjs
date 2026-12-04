@@ -70,6 +70,8 @@ export async function probenlisteSpeichern(page){await schritt(page,2);await pag
 export async function markierungId(page,id){await zeile(page,'');await page.locator(`.pl-row[data-pid="${id}"]`).click();await offenFilter(page);}
 /** Filter der Probenliste zurück auf „Offen“ (Standard), damit [data-plabel] die offenen Proben findet. */
 async function offenFilter(page){const f=page.locator('#filter-offen');if(await f.isVisible()&&await f.getAttribute('aria-pressed')!=='true')await f.click();}
+/** Zwei Frames warten: Einpassen nach Schrittwechsel (requestAnimationFrame) und ResizeObserver sind dann durch (2.11.0, CI-Wettlauf). */
+export async function frames(page){await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
 /** 2.11.0: Zeichnen angedockt – „die Leiste bleibt eine Zeile“ (12.6) gilt für die Werkzeugzeile oben; das Gewählte steht in der Spalte rechts.
  *  Gibt zurück, ob die Werkzeugzeile einzeilig ist und der Feldblock neben (nicht über) der Zeichenfläche liegt. */
 export async function angedockt(page,ziel,block){

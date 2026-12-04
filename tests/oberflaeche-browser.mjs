@@ -159,12 +159,12 @@ for(const engine of ['chromium','webkit']){
   });
   await check(`${engine}: beim Zeichnen zugeklappt – Raum wählen lässt sie zu (Lasche „Skizze ‹“, Maßstab bleibt), Doppeltipp öffnet sie mit Fokus im Namen, Esc bringt den vorherigen Zustand zurück`,async()=>{
    await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();
-   await page.locator('[data-sketch-tool="select"]').click();const m0=await massstab(page);await page.locator('#panel-close').click();assert.equal(await offen(page),false);
-   assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Zuklappen ändert den Maßstab nicht');
+   await page.locator('[data-sketch-tool="select"]').click();await pk.frames(page);const m0=await massstab(page);await page.locator('#panel-close').click();assert.equal(await offen(page),false);
+   await pk.frames(page);assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Zuklappen ändert den Maßstab nicht');
    assert.equal(await text(page,'#panel-toggle'),'Skizze ‹');assert.equal(await page.locator('#panel-toggle').isVisible(),true,'Lasche beim Zeichnen');
    await tap(page,400,350);await page.locator('#sketch-name').waitFor({state:'attached'});await page.waitForTimeout(500);assert.equal(await offen(page),false,'Wählen allein klappt nicht auf');
    await doppel(page,400,350);await page.waitForFunction(()=>document.body.classList.contains('panel-open'));await page.waitForFunction(()=>document.activeElement?.id==='sketch-name');
-   assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Aufklappen ändert den Maßstab nicht');
+   await pk.frames(page);assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Aufklappen ändert den Maßstab nicht');
    await page.locator('#sketch-name').blur();await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.locator('#sketch-actions').waitFor({state:'hidden'});
    assert.equal(await offen(page),true,'vor dem Zeichnen war sie offen');assert.equal(await page.locator('#pk-s1').isVisible(),true);
   });
