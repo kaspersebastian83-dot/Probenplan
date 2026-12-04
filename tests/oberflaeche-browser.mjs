@@ -5,6 +5,7 @@
 // 2.11.0 Zeichnen angedockt: Spalte war zu → Zeichnen öffnet sie → „fertig“ schließt sie wieder; beim Zeichnen zugeklappt bleibt sie beim Wählen zu
 // (Lasche), Doppeltipp öffnet sie mit Fokus im Namen; „Räume aus Liste“ aus zugeklappter Spalte; Maßstab bleibt beim Auf-/Zuklappen; Schritt ①
 // kommt nach „fertig“, Esc und Rückgängig vollständig zurück; Tab: Werkzeugzeile → Spalte; Breiten 1920–390: Werkzeugzeile bricht nie um.
+// 2.11.1: Karte „Proben und Räume“ rechts oben in der Spalte (klappt auf, „Schließen“ stellt den Zustand wieder her), ≤ 700 px schwebend wie bisher.
 import * as pk from './pk-ui.mjs';
 import {chromium,webkit,savedProject} from './runtime.mjs';
 import assert from 'node:assert/strict';
@@ -235,6 +236,30 @@ for(const engine of ['chromium','webkit']){
   });
   // Echtes WebKit meldet beim Ändern der Fenstergröße während des Zeichnens „ResizeObserver loop completed with undelivered notifications“ –
   // ein Browser-Hinweis (die Meldungen kommen einen Frame später an), kein Fehler der App. Nur diese eine Meldung wird übergangen (2.11.0).
+  assert.deepEqual(errors.filter(m=>m!=='ResizeObserver loop completed with undelivered notifications.'),[]);
+ }finally{await browser.close();}
+}
+
+// ---- 2.11.1: Karte „Proben und Räume“ in der Spalte ----
+for(const engine of ['chromium','webkit']){
+ const browser=await ({chromium,webkit}[engine]).launch();
+ try{
+  const context=await browser.newContext({viewport:{width:1366,height:700}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base);await page.locator('#file').setInputFiles({name:'plan.svg',mimeType:'image/svg+xml',buffer:svg});await page.locator('#welcome').waitFor({state:'hidden'});
+  await check(`${engine}: nach dem Prüfen steht „Proben und Räume“ rechts oben in der Spalte – klappt auf, liegt nicht auf der Karte; „Schließen“ → Spalte wieder zu; ≤ 700 px schwebt sie wie bisher`,async()=>{
+   await pk.schritt(page,2);await page.keyboard.press('p');await pk.frames(page);await tap(page,300,500);await page.keyboard.press('Escape');
+   await pk.schritt(page,1);await page.locator('#trace-edit').evaluate(b=>{document.body.classList.remove('panel-open');b.click();});await page.locator('#trace-actions').waitFor();await zieh(page,[100,300],[500,700]);
+   await page.locator('#trace-name').fill('Küche');await page.keyboard.press('Enter');
+   await page.locator('#trace-done').click();await page.locator('#trace-kuerzel').fill('Ka');await page.locator('#trace-ok').click();await page.locator('#trace-proben').waitFor();
+   assert.deepEqual(await page.locator('#trace-angebot-liste li').allTextContents(),['P1 → Küche']);
+   assert.equal(await page.evaluate(()=>!!document.getElementById('trace-proben').closest('#side-panel')),true,'Karte in der Spalte');assert.equal(await offen(page),true,'Spalte klappt für die Karte auf');
+   assert.equal(await page.evaluate(()=>{const d=document.getElementById('drawing').getBoundingClientRect(),k=document.getElementById('trace-proben').getBoundingClientRect();return k.left>=d.right-1;}),true,'Karte liegt neben der Karte');
+   await page.locator('#trace-nicht-jetzt').click();await page.locator('#trace-proben-zu').click().catch(()=>{});await page.locator('#trace-proben').waitFor({state:'hidden'});
+   assert.equal(await offen(page),false,'„Schließen“ stellt den Zustand vor der Karte wieder her');
+   await page.setViewportSize({width:390,height:844});await pk.spalte(page);await pk.schritt(page,2);await page.locator('#trace-vergleich').click();await page.locator('#trace-proben').waitFor();
+   assert.equal(await page.evaluate(()=>document.getElementById('trace-proben').parentElement.id),'stage','schmal: schwebt auf der Karte wie bisher');
+   await page.locator('#trace-proben-zu').click();await page.locator('#trace-proben').waitFor({state:'hidden'});
+  });
   assert.deepEqual(errors.filter(m=>m!=='ResizeObserver loop completed with undelivered notifications.'),[]);
  }finally{await browser.close();}
 }

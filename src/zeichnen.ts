@@ -520,15 +520,25 @@ function renderAbgleich(){
   const zeigAngebot=!!a&&abgleich!.angebot&&a.ohne.length>0,zeigListe=!!a&&a.abweichend.length>0;
   const leer=!zeigAngebot&&!zeigListe&&!!a&&abgleich!.hand&&!!p&&!nichtsZuPruefen(p.plan.trace);$('trace-proben-leer').hidden=!leer;
   if(leer){karte.hidden=false;$('trace-angebot').hidden=true;$('trace-abweichung').hidden=true;return;}
-  if(!zeigAngebot&&!zeigListe){if(!sketching)abgleich=null;if(!karte.hidden){karte.hidden=true;if(!sketching&&!wirt.busy)fit();}return;}   // Karte weg: Plan wieder ganz einpassen
+  if(!zeigAngebot&&!zeigListe){if(!sketching)abgleich=null;if(!karte.hidden){karte.hidden=true;if(karteRechts())wirt.spalte('ende');else if(!sketching&&!wirt.busy)fit();}return;}   // Karte weg: rechts → Spalte wie vorher; schwebend → Plan wieder ganz einpassen
   karte.hidden=false;$('trace-angebot').hidden=!zeigAngebot;$('trace-abweichung').hidden=!zeigListe;
   const li=(text:string)=>{const x=document.createElement('li');x.textContent=text;return x;};
   if(zeigAngebot){const n=a!.ohne.length;$('trace-angebot-titel').textContent=n===1?'1 Probe ohne Raum liegt in einem nachgezeichneten Raum – Raum übernehmen?':`${n} Proben ohne Raum liegen in einem nachgezeichneten Raum – Raum übernehmen?`;
     $('trace-angebot-liste').replaceChildren(...a!.ohne.map(v=>li(`${v.label} → ${v.raum}`)));}
   if(zeigListe)$('trace-abweichung-liste').replaceChildren(...a!.abweichend.map(v=>{const x=document.createElement('li'),b=document.createElement('button');b.type='button';b.dataset.probe=v.id;b.textContent=`${v.label}: an der Probe steht „${v.steht}“, der Punkt liegt in „${v.liegt}“`;x.append(b);return x;}));
 }
-/** Karte zeigen, falls es etwas zu zeigen gibt (true). Der Plan wird darunter eingepasst; der Stand steht ohnehin in Schritt ①. */
-function abgleichOeffnen(hand=false){abgleich={angebot:true,hand};renderAbgleich();if($('trace-proben').hidden)return false;fitBelow('trace-proben');return true;}
+/* Karte „Proben und Räume“ (ab 2.11.1) rechts oben in der Spalte, über dem Schritt – die Karte bleibt frei. Schmal (≤ 700 px) schwebt sie wie bisher
+   oben auf der Karte, weil die Spalte dort unter der Karte liegt. Beim Zeigen klappt die Spalte auf, beim Schließen kommt ihr Zustand zurück. */
+const karteRechts=()=>$('trace-proben').parentElement!==$('stage');
+function kartePlatz(){const k=$('trace-proben'),scroll=document.querySelector('#side-panel .panel-scroll'),ziel=schmal()||!scroll?$('stage'):scroll;
+  if(k.parentElement===ziel)return;const fokus=document.activeElement;if(ziel===scroll)scroll.prepend(k);else ziel.append(k);
+  if(fokus instanceof HTMLElement&&fokus!==document.activeElement&&fokus.isConnected)fokus.focus({preventScroll:true});}
+matchMedia(SCHMAL).addEventListener('change',()=>{const k=$('trace-proben'),offen=!k.hidden,vorher=karteRechts();kartePlatz();if(!offen||karteRechts()===vorher)return;
+  if(karteRechts()){wirt.spalte('start');fit();}else{wirt.spalte('ende');fitBelow('trace-proben');}});
+/** Karte zeigen, falls es etwas zu zeigen gibt (true). Rechts: Spalte auf und Karte in Sicht; schwebend: Plan darunter einpassen. Der Stand steht ohnehin in Schritt ①. */
+function abgleichOeffnen(hand=false){const war=!$('trace-proben').hidden;abgleich={angebot:true,hand};kartePlatz();renderAbgleich();const k=$('trace-proben');if(k.hidden)return false;
+  if(!karteRechts()){fitBelow('trace-proben');return true;}
+  if(!war)wirt.spalte('start');k.scrollIntoView({block:'start'});return true;}
 $('trace-uebernehmen').onclick=()=>{const p=wirt.project;if(!p||!abgleich||wirt.busy)return;const liste=probenAbgleich(p.plan.trace,p.markers).ohne;if(!liste.length)return;let n=0;
   abgleich.angebot=false;mutate(q=>{n=raeumeUebernehmen(q.markers,liste);});renderAbgleich();toast(`${n} ${n===1?'Probe hat':'Proben haben'} jetzt ihren Raum. „Rückgängig“ nimmt es zurück.`);};
 $('trace-nicht-jetzt').onclick=()=>{if(abgleich)abgleich.angebot=false;renderAbgleich();};
