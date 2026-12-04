@@ -330,3 +330,6 @@ body.pk-vollbild.pk-zeichnen:not(.panel-open) .pk-lasche{display:block!important
 #trace-actions:not(.angedockt) :is(#trace-room-fields,#trace-item-fields,#trace-obj-fields){order:3}
 #trace-actions:not(.angedockt) #trace-rest{order:4}
 #trace-actions:not(.angedockt) #trace-check{order:5}
+/* Gewählter Raum kompakter: Breite und Tiefe nebeneinander, Brandraum neben „Raum löschen“ */
+#pk-sz #sketch-room-fields label:has(#sketch-w),#pk-sz #sketch-room-fields label:has(#sketch-h){flex:1 1 calc(50% - 4px)}
+#pk-sz #sketch-fire-row,#pk-sz #trace-room-fields label:has(#trace-fire){flex-basis:auto;margin-right:8px}
