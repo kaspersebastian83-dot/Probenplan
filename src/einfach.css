@@ -285,6 +285,7 @@ body.pk2 dialog:modal{font-family:var(--sp-font)}
 :is(#sketch-actions,#trace-actions).kompakt .sketch-tools button{padding:0 4px;min-width:32px}
 :is(#sketch-actions,#trace-actions).kompakt :is(#sketch-done,#trace-done){padding:0 7px}
 .sketch-switch input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0}
+@media(max-width:700px){:is(#sketch-actions,#trace-actions):not(.angedockt){width:calc(100% - 12px);padding:6px}}
 /* Spalte rechts */
 body.pk-zeichnen .pk-sicht{display:none!important}
 body.pk-zeichnen #pk-sz{display:block!important}
@@ -315,3 +316,17 @@ body.pk-zeichnen #pk-sz{display:block!important}
 #pk-sz .sketch-switch{font-size:12px;font-weight:500;color:var(--sp-muted)}
 /* Lasche „Skizze ‹“ / „Nachzeichnung ‹“, wenn die Spalte beim Zeichnen zu ist */
 body.pk-vollbild.pk-zeichnen:not(.panel-open) .pk-lasche{display:block!important}
+/* Schmale Bildschirme: die Spalten hängen im Board unter der Werkzeugzeile – Reihenfolge wie bis 2.10 */
+.zeichen-leiste:not(.angedockt) .zeichen-spalte,.zeichen-leiste:not(.angedockt) .zeichen-gewaehlt,.zeichen-leiste:not(.angedockt) .zeichen-fuss{display:contents}
+.zeichen-leiste:not(.angedockt) :is(.zeichen-abschnitt,.zeichen-nichts){display:none!important}
+#sketch-actions:not(.angedockt) #sketch-quick-row,#sketch-actions:not(.angedockt) .sketch-switch{order:1}
+#sketch-actions:not(.angedockt) .sketch-switch{align-self:flex-end;margin-top:-4px}
+#sketch-actions:not(.angedockt) #sketch-list-panel{order:2}
+#sketch-actions:not(.angedockt) #sketch-hint{order:3}
+#sketch-actions:not(.angedockt) :is(#sketch-room-fields,#sketch-wall-fields,#sketch-opening-fields,#sketch-text-fields,#sketch-obj-fields){order:4}
+#sketch-actions:not(.angedockt) #sketch-canvas-fields{order:5}
+#trace-actions:not(.angedockt) #trace-ansicht{order:1}
+#trace-actions:not(.angedockt) #trace-hint{order:2}
+#trace-actions:not(.angedockt) :is(#trace-room-fields,#trace-item-fields,#trace-obj-fields){order:3}
+#trace-actions:not(.angedockt) #trace-rest{order:4}
+#trace-actions:not(.angedockt) #trace-check{order:5}
