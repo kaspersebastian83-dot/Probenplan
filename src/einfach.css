@@ -337,3 +337,9 @@ body.pk-vollbild.pk-zeichnen:not(.panel-open) .pk-lasche{display:block!important
    bei schmaler Karte (Fenster < 1000 px) Rückgängig/Wiederholen ohne Wort, damit die Zoomleiste in die Karte passt */
 body.pk-zeichnen #pk-hinweis{display:none!important}
 @media(max-width:999px){body.pk-zeichnen .zoom-controls .pk-wort{display:none}}
+/* ---- 2.11.1: Karte „Proben und Räume“ rechts oben in der Spalte (≤ 700 px schwebt sie wie bisher) ---- */
+#side-panel #trace-proben{position:static;transform:none;width:auto;max-height:none;overflow:visible;margin:0;padding:14px 18px 16px;border:0;border-bottom:1px solid var(--sp-line);border-left:4px solid var(--sp-app);border-radius:0;box-shadow:none;background:#f4f8fb;gap:10px;z-index:auto}
+#side-panel #trace-proben p{font-size:13.5px;line-height:1.4}
+#side-panel #trace-proben ul{max-height:240px;font-size:13.5px}
+#side-panel #trace-proben li button{height:auto;min-height:0;padding:4px 0;border:0;background:none;text-align:left;font:inherit;color:var(--sp-app-dunkel);text-decoration:underline;cursor:pointer;white-space:normal}
+#side-panel #trace-proben .align-row button{height:36px;min-height:0;padding:0 14px;font:inherit;font-size:13.5px;font-weight:600;border-radius:9px;width:auto}

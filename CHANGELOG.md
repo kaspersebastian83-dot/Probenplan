@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.11.1 – 4. Dezember 2026 · „Proben und Räume“ rechts in der Spalte
+
+Folgeschritt zu 2.11.0 (Bastis Entscheidung vom 04.12.2026).
+
+- Die Karte **„Proben und Räume“** (Angebot „Raum übernehmen?“ und „Bitte nachsehen“) – nach „Ja, geprüft ✓“/„Später prüfen“ und über „Proben mit Räumen vergleichen …“ in ② – steht jetzt **rechts oben in der Spalte** über dem jeweiligen Schritt, nicht mehr schwebend auf dem Plan. Der Plan bleibt ganz eingepasst.
+- Die Spalte klappt für die Karte auf; „Schließen“ (bzw. wenn nichts mehr zu zeigen ist) stellt ihren vorherigen Zustand wieder her.
+- Schmale Bildschirme (≤ 700 px): die Karte schwebt wie bisher über dem Plan (die Spalte liegt dort unter der Karte).
+- Inhalt, Knöpfe und Verhalten der Karte unverändert; „Bitte nachsehen“-Einträge erscheinen als Verweise. Kein Dateiformat geändert.
+
 ## 2.11.0 – 4. Dezember 2026 · Skizze und Nachzeichnung: Werkzeugzeile oben, alles andere rechts
 
 Bau-Prompt `claude/plankit-skizze-andocken-bau-prompt.md` im Spektron-Projekt (Bastis Entscheidung vom 04.12.2026: andocken, nicht frei verschiebbar; Skizze und Nachzeichnung). Anlass: Das Board oben in der Mitte verdeckte rund ein Drittel der Karte, beim Hineinzoomen lag es auf der Skizze.
