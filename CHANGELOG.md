@@ -1,5 +1,17 @@
 # Änderungen
 
+## 2.11.0 – 4. Dezember 2026 · Skizze und Nachzeichnung: Werkzeugzeile oben, alles andere rechts
+
+Bau-Prompt `claude/plankit-skizze-andocken-bau-prompt.md` im Spektron-Projekt (Bastis Entscheidung vom 04.12.2026: andocken, nicht frei verschiebbar; Skizze und Nachzeichnung). Anlass: Das Board oben in der Mitte verdeckte rund ein Drittel der Karte, beim Hineinzoomen lag es auf der Skizze.
+
+- **Werkzeugzeile oben, eine Zeile:** Skizze Raum · Wand · Tür · Fenster · Objekt · Text · Auswählen · „Skizze fertig ✓“; Nachzeichnung Raum · Wand · Tür · Fenster · Objekt · Auswählen · „Fertig – jetzt prüfen →“. So breit wie ihr Inhalt (nicht mehr 760/860 px), höchstens 44 px hoch, bricht nie um; wird es eng, nur die Zeichen (Name als Tooltip und für Bildschirmleser). Im Prüfschritt steht dort „Prüfen – rechts bestätigen“.
+- **Rechte Spalte „Skizze zeichnen“ / „Plan nachzeichnen“** statt Schritt ①: Hinweissatz; Skizze: „☰ Räume aus Liste“ (Textfeld klappt direkt darunter auf), „Skizze – nicht maßstäblich“, Zeichenfläche, Zähler; Nachzeichnung: Anzeige-Schalter, Zähler, „Nachzeichnung löschen …“; darunter **„Gewählt“** – Felder untereinander, Eingabefelder in voller Breite, ohne Auswahl „Nichts gewählt – etwas antippen, um es zu ändern.“ (der Block steht am Ende, damit beim Wählen nichts springt); „Schnellskizze (Test)“ klein ganz unten; Prüfschritt mit Kürzel. Zeichenfläche bzw. Zähler bleiben beim Wählen stehen (im Board verschwanden sie dafür).
+- **Spalte auf/zu:** Beim Start auf, der vorherige Zustand kommt nach „fertig“ (auch Esc, „Später prüfen“, „Ja, geprüft“) zurück. Beim Zeichnen zugeklappt bleibt sie zu (Lasche „Skizze ‹“/„Nachzeichnung ‹“); Wählen klappt nicht auf. Doppeltipp auf Raum/Text/Objekt, „Räume aus Liste“, ein neu aufgezogener Raum oder ein Objekt (Fokus im Namen) und der Prüfschritt klappen sie auf.
+- **Einpassen:** nur noch unter der schmalen Zeile – eine frisch eingepasste Skizze nutzt bei 1366 × 658 rund 86 % der Kartenhöhe (vorher je nach Board rund die Hälfte bis zwei Drittel). Auf-/Zuklappen beim Zeichnen hält den Maßstab, nichts wird neu eingepasst.
+- **Schmale Bildschirme (≤ 700 px):** wie bis 2.10 das Board unter der Werkzeugzeile (gleiche Reihenfolge); die Werkzeugzeile bricht auch hier nicht mehr um (ab 375 px ganz sichtbar, darunter seitlich schiebbar). Ein Blatt von unten ist offen.
+- Tastatur unverändert (Kürzel, Entf, Esc, Rückgängig je Schritt, Sperren während des Zeichnens); Tab geht von der Werkzeugzeile in die Spalte.
+- Nur Oberfläche: Alle Bedienelemente behalten IDs und Handler, kein Dateiformat geändert, Ausgaben bytegleich.
+
 ## 2.10.1 – 3. Dezember 2026 · Kleinigkeiten aus dem Durchklicken (Spektron-Sweep vom 30.11.)
 
 - **Probendetails in ②:** „Probenahme: 2026-10-08“ steht jetzt deutsch als „Probenahme: 08.10.2026“.

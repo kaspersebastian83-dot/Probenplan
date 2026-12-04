@@ -269,3 +269,71 @@ body.pk2 dialog:modal{font-family:var(--sp-font)}
 .pk-neu-ausgeben{margin:10px 0 0;padding:8px 10px;border-left:3px solid #c77a00;background:#fff6e5;border-radius:4px;font-size:13.5px;line-height:1.4;color:var(--sp-text,#1d2733)}
 .pk-neu-ausgeben[hidden]{display:none}
 .pk-zusatz{margin-left:5px;color:#8a5300;font-size:12.5px;font-weight:700;white-space:nowrap}
+/* ---- 2.11.0: Zeichnen angedockt – oben nur die Werkzeugzeile, alles andere rechts in der Spalte (#pk-sz statt Schritt ①) ---- */
+.zeichen-spalte[hidden],.zeichen-spalte [hidden]{display:none!important}
+#sketch-actions .zeichen-werkzeuge,#trace-actions .zeichen-werkzeuge{flex-wrap:nowrap}
+:is(#sketch-actions,#trace-actions) .zeichen-werkzeuge button{flex:none;white-space:nowrap}
+.zeichen-leiste.kompakt .wz-name{display:none}
+.zeichen-leiste.kompakt .zeichen-werkzeuge{overflow-x:auto;scrollbar-width:none}
+.zeichen-pruef-titel{font-size:13px;font-weight:700;padding:0 10px;white-space:nowrap;line-height:36px}
+/* Werkzeugzeile: oben mittig, so breit wie ihr Inhalt, eine Zeile */
+#sketch-actions.angedockt,#trace-actions.angedockt{top:10px;left:0;right:0;margin:0 auto;transform:none;width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;padding:4px;gap:0;border:0;border-radius:12px;box-shadow:0 2px 10px rgba(23,34,44,.14)}
+:is(#sketch-actions,#trace-actions).angedockt .zeichen-werkzeuge{gap:8px}
+:is(#sketch-actions,#trace-actions).angedockt .zeichen-werkzeuge button{height:36px;min-height:0;padding:0 9px;font-size:13px;border-radius:9px}
+:is(#sketch-actions,#trace-actions).kompakt .zeichen-werkzeuge{gap:3px}
+:is(#sketch-actions,#trace-actions).kompakt .sketch-tools{gap:2px}
+:is(#sketch-actions,#trace-actions).kompakt .sketch-tools button{padding:0;width:32px;min-width:0;overflow:hidden}
+:is(#sketch-actions,#trace-actions).kompakt :is(#sketch-done,#trace-done){padding:0 7px;font-size:12px}
+.sketch-switch input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0}
+@media(max-width:700px){:is(#sketch-actions,#trace-actions):not(.angedockt){width:calc(100% - 8px);padding:4px}}
+/* Spalte rechts */
+body.pk-zeichnen .pk-sicht{display:none!important}
+body.pk-zeichnen #pk-sz{display:block!important}
+#pk-sz{padding:14px 18px 18px}
+#pk-sz .zeichen-spalte{display:flex;flex-direction:column;gap:14px}
+#pk-sz .zeichen-spalte p{margin:0}
+#pk-sz #sketch-hint,#pk-sz #trace-hint{font-size:13px;line-height:1.4;color:var(--sp-muted);min-height:5.6em}
+#pk-sz .align-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#pk-sz label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0;font-size:13px;font-weight:600;flex-basis:100%}
+#pk-sz .feld-name{flex-basis:100%;font-size:12.5px;font-weight:600;color:var(--sp-muted)}
+#pk-sz input:not([type=checkbox]),#pk-sz select{flex:1 1 0;min-width:0;width:auto;height:36px;min-height:0;margin:0;padding:3px 8px;font:inherit;font-size:14px}
+#pk-sz input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--kit-accent)}
+#pk-sz textarea{width:100%;box-sizing:border-box;margin:4px 0 0;font:inherit;font-size:14px}
+#pk-sz button{height:36px;min-height:0;width:auto;margin:0;padding:0 12px;font:inherit;font-size:13px;font-weight:600;border-radius:9px}
+#pk-sz .sketch-tools{display:flex;flex-wrap:wrap;gap:4px}
+#pk-sz .sketch-tools button[aria-pressed=true],#pk-sz #trace-join[aria-pressed=true]{background:var(--kit-accent);color:#fff;border-color:var(--kit-accent)}
+#pk-sz #sketch-list-panel{display:flex;flex-direction:column;gap:6px;margin-top:-6px}
+#pk-sz #sketch-list-panel>label{font-weight:600}
+#pk-sz #sketch-count,#pk-sz #trace-count{flex-basis:100%;font-size:13px;color:var(--sp-muted)}
+#pk-sz .zeichen-gewaehlt{display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid var(--sp-line)}
+#pk-sz .zeichen-abschnitt{margin:0;font-size:14px;font-weight:700}
+#pk-sz .zeichen-nichts{font-size:13px;color:var(--sp-muted)}
+#pk-sz .obj-titel{flex-basis:100%;font-size:13px;font-weight:700}
+#pk-sz #trace-item-name{font-size:13px;font-weight:700;flex-basis:100%}
+#pk-sz #trace-check{display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid var(--sp-line)}
+#pk-sz #trace-check p{font-size:13px;line-height:1.45}
+#pk-sz .zeichen-fuss{padding-top:10px;border-top:1px solid var(--sp-line)}
+#pk-sz .sketch-switch{font-size:12px;font-weight:500;color:var(--sp-muted)}
+/* Lasche „Skizze ‹“ / „Nachzeichnung ‹“, wenn die Spalte beim Zeichnen zu ist */
+body.pk-vollbild.pk-zeichnen:not(.panel-open) .pk-lasche{display:block!important}
+/* Schmale Bildschirme: die Spalten hängen im Board unter der Werkzeugzeile – Reihenfolge wie bis 2.10 */
+.zeichen-leiste:not(.angedockt) .zeichen-spalte,.zeichen-leiste:not(.angedockt) .zeichen-gewaehlt,.zeichen-leiste:not(.angedockt) .zeichen-fuss{display:contents}
+.zeichen-leiste:not(.angedockt) :is(.zeichen-abschnitt,.zeichen-nichts){display:none!important}
+#sketch-actions:not(.angedockt) #sketch-quick-row,#sketch-actions:not(.angedockt) .sketch-switch{order:1}
+#sketch-actions:not(.angedockt) .sketch-switch{align-self:flex-end;margin-top:-4px}
+#sketch-actions:not(.angedockt) #sketch-list-panel{order:2}
+#sketch-actions:not(.angedockt) #sketch-hint{order:3}
+#sketch-actions:not(.angedockt) :is(#sketch-room-fields,#sketch-wall-fields,#sketch-opening-fields,#sketch-text-fields,#sketch-obj-fields){order:4}
+#sketch-actions:not(.angedockt) #sketch-canvas-fields{order:5}
+#trace-actions:not(.angedockt) #trace-ansicht{order:1}
+#trace-actions:not(.angedockt) #trace-hint{order:2}
+#trace-actions:not(.angedockt) :is(#trace-room-fields,#trace-item-fields,#trace-obj-fields){order:3}
+#trace-actions:not(.angedockt) #trace-rest{order:4}
+#trace-actions:not(.angedockt) #trace-check{order:5}
+/* Gewählter Raum kompakter: Breite und Tiefe nebeneinander, Brandraum neben „Raum löschen“ */
+#pk-sz #sketch-room-fields label:has(#sketch-w),#pk-sz #sketch-room-fields label:has(#sketch-h){flex:1 1 calc(50% - 4px)}
+#pk-sz #sketch-fire-row,#pk-sz #trace-room-fields label:has(#trace-fire){flex-basis:auto;margin-right:8px}
+/* Review 2.11.0: beim angedockten Zeichnen steht „Skizze“/„Nachzeichnen“ als Spaltentitel – die schwarze Karte unten links entfällt;
+   bei schmaler Karte (Fenster < 1000 px) Rückgängig/Wiederholen ohne Wort, damit die Zoomleiste in die Karte passt */
+body.pk-zeichnen #pk-hinweis{display:none!important}
+@media(max-width:999px){body.pk-zeichnen .zoom-controls .pk-wort{display:none}}

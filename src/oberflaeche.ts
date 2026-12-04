@@ -17,6 +17,7 @@ export interface PkHooks{
  exportCard:HTMLDialogElement; dimensions():void; folderSupported():boolean;
  toast(text:string,error?:boolean):void;
  /** 2.7.0: Termin-Wahl und gerechnete Zuordnung ('' bei einem Termin) – gehört zum „erledigt“ in ③ */terminStand?():string;
+ /** 2.11.0: Zeichnen mit angedockter Spalte – Skizze oder Nachzeichnung ('' sonst, auch schmal im Board) */zeichnen?():''|'skizze'|'nachzeichnung';
 }
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const h=<K extends keyof HTMLElementTagNameMap>(tag:K,attrs:Record<string,string>={},text=''):HTMLElementTagNameMap[K]=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;return e;};
@@ -95,6 +96,8 @@ export class Oberflaeche{
   const titel=h('div',{class:'pk-kopf'});titel.append(h('strong',{id:'pk-kopf-titel'}),h('span',{id:'pk-kopf-zahl'}));kopf.prepend(titel);
   const sicht=(id:string)=>{const s=h('div',{id,class:'pk-sicht'});scroll.append(s);return s;};
   const s1=sicht('pk-s1'),s2=sicht('pk-s2'),s3=sicht('pk-s3'),sf=sicht('pk-sf');
+  // 2.11.0: beim Zeichnen statt des Schritts – zeichnen.ts hängt Hinweis, Gewähltes, Zähler und Prüfschritt hierher (body.pk-zeichnen)
+  sicht('pk-sz');
   // ① Plan laden: Planliste (Vorschaubilder), weitere Pläne, Plan vorbereiten, Maßstab & Norden, „Diesen Plan ersetzen …“
   const planKarte=h('section',{id:'pk-plankarte',class:'pk-karte'});s1.append(planKarte);   // erst einhängen, dann umsetzen (getElementById findet nur Eingehängtes)
   const planInfo=h('div',{class:'pk-planinfo'});moveTo(planInfo,'canvas-name','file-type','plan-name','source-info');
@@ -313,7 +316,7 @@ export class Oberflaeche{
  nachRender(){
   const p=this.hooks.project(),mode=this.hooks.mode(),lab=this.hooks.labUI(),crop=this.hooks.cropping();
   if(!p&&this.schritt!=='1')this.anzeigen('1');
-  document.body.classList.toggle('pk-vollbild',crop);document.body.classList.toggle('pk-ohne-plan',!p);
+  document.body.classList.toggle('pk-vollbild',crop);document.body.classList.toggle('pk-ohne-plan',!p);document.body.classList.toggle('pk-zeichnen',!!this.hooks.zeichnen?.());
   const pending=p?.pending||[],gesetzt=p?allMarkers(p).filter(m=>m.lab).length:0;
   // Auto-Start in ② (E5, mit 6.1 b): nur mit einer nächsten offenen Probe und eingeschaltetem „gleich die nächste“
   if(this.schritt==='2'&&this.autoStart&&p&&!crop&&mode==='navigate'&&!this.hooks.blocked()&&!document.querySelector('dialog:modal')){
@@ -368,11 +371,12 @@ export class Oberflaeche{
  private spalteZeigen(p:Project|null,offen:number,gesetzt:number){
   const titel=$('pk-kopf-titel'),zahl=$('pk-kopf-zahl'),lasche=$('panel-toggle');
   const s=this.schritt;
-  titel.textContent=s==='1'?'Plan laden':s==='2'?'Proben':s==='3'?'Plan ausgeben':'Schadensflächen';
+  const z=this.hooks.zeichnen?.()||'';
+  titel.textContent=z==='skizze'?'Skizze zeichnen':z==='nachzeichnung'?'Plan nachzeichnen':s==='1'?'Plan laden':s==='2'?'Proben':s==='3'?'Plan ausgeben':'Schadensflächen';
   $('pk-kein-plan').hidden=!!p;document.querySelector<HTMLElement>('.pk-planinfo')!.hidden=!p;document.querySelector<HTMLElement>('.pk-ersetzen')!.hidden=!p;
   $('pk-ordner-start').hidden=!this.hooks.folderSupported()||!!this.hooks.folder();$<HTMLButtonElement>('save-project').hidden=!p;
-  zahl.textContent=s==='2'&&p&&(gesetzt||offen)?`${gesetzt} gesetzt · ${offen} offen`:s==='1'&&p?`${sheetCount(p)} Plan${sheetCount(p)===1?'':'e'}`:'';
-  lasche.textContent=(s==='2'?`Proben${offen?` ${offen}`:''}`:s==='1'?'Pläne':s==='3'?'Ausgabe':'Flächen')+' ‹';
+  zahl.textContent=z?'':s==='2'&&p&&(gesetzt||offen)?`${gesetzt} gesetzt · ${offen} offen`:s==='1'&&p?`${sheetCount(p)} Plan${sheetCount(p)===1?'':'e'}`:'';
+  lasche.textContent=(z==='skizze'?'Skizze':z==='nachzeichnung'?'Nachzeichnung':s==='2'?`Proben${offen?` ${offen}`:''}`:s==='1'?'Pläne':s==='3'?'Ausgabe':'Flächen')+' ‹';
   lasche.title='Spalte rechts einblenden (L)';
   // ②: Probenliste-Kopf, Leer-Zustand, gewählter Punkt
   const lk=!!p&&(gesetzt>0||offen>0);

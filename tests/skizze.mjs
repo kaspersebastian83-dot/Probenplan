@@ -80,7 +80,7 @@ for(const engine of engines){
   });
   await check(`${engine}: Skizze fertig – Proben setzen wie auf jedem Plan; Drehen/Zuschnitt gesperrt`,async()=>{
    await page.locator('#sketch-done').click();assert.equal(await page.locator('#sketch-actions').isVisible(),false);
-   await blur(page);await page.keyboard.press('p');await tapPlan(page,300,300);await page.keyboard.press('v');
+   await blur(page);await page.keyboard.press('p');await pk.frames(page);await tapPlan(page,300,300);await page.keyboard.press('v');
    const s=await savedProject(page);assert.equal(s.markers.length,1);assert.ok(Math.abs(s.markers[0].x-300)<3&&Math.abs(s.markers[0].y-300)<3);
    assert.equal(await page.locator('#rotate-right').isDisabled(),true);assert.equal(await page.locator('#warp-start').isDisabled(),true);
    await pk.schritt(page,1);assert.equal(await page.locator('#sketch-edit').isVisible(),true);

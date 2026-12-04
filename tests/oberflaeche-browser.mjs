@@ -2,6 +2,9 @@
 // Schutzregeln aus 6.1), Probe von Hand, Brandherd, Punkte verschieben, Kennung von Laborproben schreibgeschützt (E12), Plan-Chips,
 // Ausgabe mit Hauptaktion und gebundenem „erledigt“ (E10), Format gemerkt, Kürzel wechseln in ihren Schritt (E17), Flächen-Ansicht,
 // „Mehr …“ vollständig, Breiten 1920–390. Synthetische Daten.
+// 2.11.0 Zeichnen angedockt: Spalte war zu → Zeichnen öffnet sie → „fertig“ schließt sie wieder; beim Zeichnen zugeklappt bleibt sie beim Wählen zu
+// (Lasche), Doppeltipp öffnet sie mit Fokus im Namen; „Räume aus Liste“ aus zugeklappter Spalte; Maßstab bleibt beim Auf-/Zuklappen; Schritt ①
+// kommt nach „fertig“, Esc und Rückgängig vollständig zurück; Tab: Werkzeugzeile → Spalte; Breiten 1920–390: Werkzeugzeile bricht nie um.
 import * as pk from './pk-ui.mjs';
 import {chromium,webkit,savedProject} from './runtime.mjs';
 import assert from 'node:assert/strict';
@@ -123,5 +126,115 @@ for(const engine of ['chromium','webkit']){
    });
   }
   assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+}
+
+// ---- 2.11.0: Zeichnen angedockt ----
+const offen=page=>page.evaluate(()=>document.body.classList.contains('panel-open'));
+const zu=async page=>{if(await offen(page))await page.locator('#panel-close').click();assert.equal(await offen(page),false);};
+const massstab=page=>page.evaluate(()=>{const s=document.getElementById('drawing');return s.viewBox.baseVal.width/s.getBoundingClientRect().width;});
+const fokus=page=>page.evaluate(()=>document.activeElement?.id||'');
+const leisteEinzeilig=(page,id)=>page.locator(id).evaluate(e=>{const r=e.getBoundingClientRect(),b=[...e.querySelectorAll('.zeichen-werkzeuge > *')].flatMap(x=>x.matches('.sketch-tools')?[...x.children]:[x]).filter(x=>x.offsetParent).map(x=>x.getBoundingClientRect());
+ const row=e.querySelector('.zeichen-werkzeuge');return {h:r.height,spanne:b.length?Math.max(...b.map(x=>x.top))-Math.min(...b.map(x=>x.top)):99,innen:r.left>=-1&&r.right<=innerWidth+1&&row.scrollWidth<=row.clientWidth+1,kompakt:e.classList.contains('kompakt'),angedockt:e.classList.contains('angedockt')};});
+const spalteNeben=(page,id)=>page.evaluate(id=>{const d=document.getElementById('drawing').getBoundingClientRect();return [...document.getElementById(id).querySelectorAll('input,select,button,textarea,p')].filter(e=>e.offsetParent).map(e=>({id:e.id||e.textContent.trim().slice(0,20),r:e.getBoundingClientRect()})).filter(({r})=>r.width&&r.right>d.left+1&&r.left<d.right-1&&r.bottom>d.top+1&&r.top<d.bottom-1).map(x=>x.id);},id);
+const zieh=async(page,[x1,y1],[x2,y2])=>{const a=await toScreen(page,x1,y1),b=await toScreen(page,x2,y2);await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move((a.x+b.x)/2,(a.y+b.y)/2,{steps:4});await page.mouse.move(b.x,b.y,{steps:4});await page.mouse.up();};
+const doppel=async(page,x,y)=>{const p=await toScreen(page,x,y);await page.mouse.click(p.x,p.y);await page.waitForTimeout(60);await page.mouse.click(p.x,p.y);};
+for(const engine of ['chromium','webkit']){
+ const browser=await ({chromium,webkit}[engine]).launch();
+ try{
+  const context=await browser.newContext({viewport:{width:1366,height:700}});await context.addInitScript(()=>{try{if(localStorage.getItem('plankit-schnellskizze')===null)localStorage.setItem('plankit-schnellskizze','0');}catch{}});
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base);await page.evaluate(()=>localStorage.setItem('plankit:panel','closed'));await page.reload();assert.equal(await offen(page),false);
+  await page.locator('#welcome-sketch').click();await page.locator('#sketch-actions').waitFor();
+  await check(`${engine}: Skizze – Spalte war zu → Zeichnen klappt sie auf: „Skizze zeichnen“ statt Schritt ①; Raum aufziehen: Fokus im Namen; „fertig“ → wieder zu, Schritt ① vollständig zurück`,async()=>{
+   assert.equal(await offen(page),true,'Zeichnen klappt die Spalte auf');assert.equal(await text(page,'#pk-kopf-titel'),'Skizze zeichnen');assert.equal(await page.locator('#pk-s1').isVisible(),false,'Schritt ① ist beim Zeichnen ersetzt');
+   assert.equal(await page.locator('#side-panel #sketch-hint').isVisible(),true,'Hinweis rechts');assert.equal(await text(page,'#sketch-nichts'),'Nichts gewählt – etwas antippen, um es zu ändern.');
+   assert.deepEqual(await spalteNeben(page,'sketch-spalte'),[],'nichts aus der Spalte liegt über der Zeichenfläche');
+   await zieh(page,[200,200],[600,500]);await page.locator('#sketch-name').waitFor();await page.waitForFunction(()=>document.activeElement?.id==='sketch-name');assert.equal(await page.locator('#sketch-nichts').isVisible(),false);
+   await page.locator('#sketch-name').fill('Küche');await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+   await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});
+   assert.equal(await offen(page),false,'nach „fertig“ wieder zu');assert.equal(await page.evaluate(()=>localStorage.getItem('plankit:panel')),'closed','gemerkter Zustand bleibt');await pk.spalte(page);
+   assert.equal(await text(page,'#pk-kopf-titel'),'Plan laden');assert.equal(await page.locator('#pk-s1').isVisible(),true,'Schritt ① ist zurück');assert.equal(await page.locator('#sketch-spalte').isVisible(),false);
+   assert.equal(await page.locator('#sketch-edit').isEnabled(),true,'Schritt ① ist wieder bedienbar');
+  });
+  await check(`${engine}: beim Zeichnen zugeklappt – Raum wählen lässt sie zu (Lasche „Skizze ‹“, Maßstab bleibt), Doppeltipp öffnet sie mit Fokus im Namen, Esc bringt den vorherigen Zustand zurück`,async()=>{
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();
+   await page.locator('[data-sketch-tool="select"]').click();await pk.frames(page);const m0=await massstab(page);await page.locator('#panel-close').click();assert.equal(await offen(page),false);
+   await pk.frames(page);assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Zuklappen ändert den Maßstab nicht');
+   assert.equal(await text(page,'#panel-toggle'),'Skizze ‹');assert.equal(await page.locator('#panel-toggle').isVisible(),true,'Lasche beim Zeichnen');
+   await tap(page,400,350);await page.locator('#sketch-name').waitFor({state:'attached'});await page.waitForTimeout(500);assert.equal(await offen(page),false,'Wählen allein klappt nicht auf');
+   await doppel(page,400,350);await page.waitForFunction(()=>document.body.classList.contains('panel-open'));await page.waitForFunction(()=>document.activeElement?.id==='sketch-name');
+   await pk.frames(page);assert.ok(Math.abs(await massstab(page)-m0)<m0*.002,'Aufklappen ändert den Maßstab nicht');
+   await page.locator('#sketch-name').blur();await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.locator('#sketch-actions').waitFor({state:'hidden'});
+   assert.equal(await offen(page),true,'vor dem Zeichnen war sie offen');assert.equal(await page.locator('#pk-s1').isVisible(),true);
+  });
+  await check(`${engine}: „Räume aus Liste“ aus zugeklappter Spalte – klappt auf, Fokus im Textfeld; Rückgängig beim Zeichnen lässt die Spalte stehen`,async()=>{
+   await page.evaluate(()=>localStorage.setItem('plankit-schnellskizze','1'));await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await zu(page);
+   await page.locator('#sketch-list-open').evaluate(b=>b.click());await page.waitForFunction(()=>document.body.classList.contains('panel-open'));await page.waitForFunction(()=>document.activeElement?.id==='sketch-list');
+   await page.locator('#sketch-list').fill('Bad');await page.locator('#sketch-list-make').click();await page.locator('#toast',{hasText:'angelegt'}).waitFor();
+   await page.locator('#undo').click();assert.equal(await page.locator('#sketch-actions').isVisible(),true,'Rückgängig beendet das Zeichnen nicht');assert.equal(await text(page,'#pk-kopf-titel'),'Skizze zeichnen');
+   await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});assert.equal(await offen(page),true);await page.evaluate(()=>localStorage.setItem('plankit-schnellskizze','0'));
+  });
+  await check(`${engine}: Tab geht von der Werkzeugzeile in die Spalte`,async()=>{
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.locator('#sketch-done').focus();await page.keyboard.press('Tab');
+   assert.equal(await page.evaluate(()=>!!document.activeElement?.closest('#side-panel')),true,`nach „Skizze fertig“ kommt die Spalte (${await fokus(page)})`);
+   await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});
+  });
+  await check(`${engine}: Review – Raum am rechten Rand bei zugeklappter Spalte bleibt nach dem Aufklappen sichtbar; Tipp ins Leere mit Werkzeug Raum ist kein Doppeltipp; Doppeltipp auf eine Wand öffnet mit Fokus in der Wandlänge`,async()=>{
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.locator('#panel-close').click();
+   const d=await page.locator('#drawing').boundingBox();await page.locator('[data-sketch-tool="room"]').click();
+   await page.mouse.move(d.x+d.width-170,d.y+d.height*.45);await page.mouse.down();await page.mouse.move(d.x+d.width-110,d.y+d.height*.5,{steps:4});await page.mouse.move(d.x+d.width-40,d.y+d.height*.6,{steps:4});await page.mouse.up();
+   await page.waitForFunction(()=>document.activeElement?.id==='sketch-name');assert.equal(await offen(page),true);await page.waitForTimeout(200);
+   const sichtbar=await page.evaluate(()=>{const d=document.getElementById('drawing').getBoundingClientRect(),r=[...document.querySelectorAll('#sketch-overlay rect')].find(x=>x.getAttribute('stroke')==='#3f74b5'&&!x.hasAttribute('stroke-dasharray'))?.getBoundingClientRect();return !!r&&r.right<=d.right+1&&r.left>=d.left-1;});
+   assert.equal(sichtbar,true,'der neue Raum liegt nicht hinter der Spalte');
+   await page.locator('#sketch-name').blur();await page.locator('#panel-close').click();await page.locator('[data-sketch-tool="room"]').click();
+   const leer=await toScreen(page,-200,-200);await page.mouse.click(leer.x,leer.y);await page.waitForTimeout(60);await page.mouse.click(leer.x,leer.y);await page.waitForTimeout(400);
+   assert.equal(await offen(page),false,'Doppelklick ins Leere mit Werkzeug Raum öffnet nichts');
+   await page.keyboard.press('Escape');await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});await pk.spalte(page);
+   // Wand auf einer frischen Skizze (keine Raumkante darunter)
+   const c3=await browser.newContext({viewport:{width:1366,height:700}});await c3.addInitScript(()=>{localStorage.setItem('plankit-schnellskizze','0');});const p3=await c3.newPage();p3.on('pageerror',e=>errors.push(e.message));
+   await p3.goto(base);await p3.locator('#welcome-sketch').click();await p3.locator('#sketch-actions').waitFor();await p3.locator('#panel-close').click();
+   const d2=await p3.locator('#base-plan').boundingBox(),wy=d2.y+d2.height*.9;await p3.locator('[data-sketch-tool="wall"]').click();
+   await p3.mouse.move(d2.x+d2.width*.1,wy);await p3.mouse.down();await p3.mouse.move(d2.x+d2.width*.3,wy,{steps:4});await p3.mouse.move(d2.x+d2.width*.5,wy,{steps:4});await p3.mouse.up();
+   assert.equal(await offen(p3),false,'Wand ziehen öffnet nichts');await p3.locator('[data-sketch-tool="select"]').click();await p3.keyboard.press('Escape');
+   await p3.mouse.click(d2.x+d2.width*.3,wy);await p3.waitForTimeout(60);await p3.mouse.click(d2.x+d2.width*.3,wy);await p3.waitForFunction(()=>document.activeElement?.id==='sketch-wl');assert.equal(await offen(p3),true);
+   await c3.close();
+  });
+  await check(`${engine}: Review – 760 px mit offener Spalte: Rückgängig und Einpassen bleiben frei (keine Hinweiskarte beim Zeichnen)`,async()=>{
+   await page.setViewportSize({width:760,height:700});await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.waitForTimeout(200);
+   for(const id of ['undo','fit'])assert.equal(await page.locator(`#${id}`).evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!t&&(t===e||e.contains(t));}),true,id);
+   await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});await page.setViewportSize({width:1366,height:700});
+  });
+  // Nachzeichnung über einem Bildplan
+  const context2=await browser.newContext({viewport:{width:1366,height:700}}),p2=await context2.newPage();p2.on('pageerror',e=>errors.push(e.message));await p2.goto(base);
+  await p2.locator('#file').setInputFiles({name:'plan.svg',mimeType:'image/svg+xml',buffer:svg});await p2.locator('#welcome').waitFor({state:'hidden'});
+  await check(`${engine}: Nachzeichnung – Spalte war zu → auf; zugeklappt bleibt sie beim Wählen zu, Doppeltipp öffnet; Prüfen öffnet sie; „Später prüfen“ → wieder zu, Schritt ① zurück`,async()=>{
+   await p2.locator('#trace-edit').evaluate(b=>{document.body.classList.remove('panel-open');b.click();});await p2.locator('#trace-actions').waitFor();assert.equal(await offen(p2),true,'Start aus zugeklappter Spalte (z. B. per Kürzel) klappt auf');assert.equal(await text(p2,'#pk-kopf-titel'),'Plan nachzeichnen');
+   assert.deepEqual(await spalteNeben(p2,'trace-spalte'),[],'nichts aus der Spalte liegt über der Zeichenfläche');
+   await zieh(p2,[150,150],[500,450]);await p2.waitForFunction(()=>document.activeElement?.id==='trace-name');await p2.locator('#trace-name').fill('Küche');await p2.keyboard.press('Enter');
+   await p2.locator('#panel-close').click();assert.equal(await text(p2,'#panel-toggle'),'Nachzeichnung ‹');
+   await p2.locator('[data-trace-tool="select"]').click();await tap(p2,300,300);await p2.waitForTimeout(500);assert.equal(await offen(p2),false,'Wählen allein klappt nicht auf');
+   await doppel(p2,300,300);await p2.waitForFunction(()=>document.activeElement?.id==='trace-name');assert.equal(await offen(p2),true);
+   await p2.locator('#trace-name').blur();await p2.locator('#panel-close').click();await p2.locator('#trace-done').click();
+   assert.equal(await offen(p2),true,'Prüfen braucht die Spalte');assert.equal(await p2.locator('#side-panel #trace-check').isVisible(),true);assert.equal(await text(p2,'#trace-pruef-titel'),'Prüfen – rechts bestätigen');
+   await p2.locator('#trace-later').click();await p2.locator('#trace-actions').waitFor({state:'hidden'});
+   assert.equal(await offen(p2),false,'nach dem Zeichnen wieder zu');await pk.spalte(p2);assert.equal(await p2.locator('#pk-s1').isVisible(),true);assert.equal(await text(p2,'#pk-kopf-titel'),'Plan laden');
+  });
+  await check(`${engine}: Breiten 1920, 1366, 1190, 1000, 700, 390 – Werkzeugzeile bricht nie um; ab 701 px nichts außer ihr über der Zeichenfläche`,async()=>{
+   for(const [w,h] of [[1920,1080],[1366,658],[1190,700],[1000,700],[700,900],[390,844]]){await p2.setViewportSize({width:w,height:h});
+    await pk.vorbereiten(p2,'trace-edit');await p2.locator('#trace-actions').waitFor();await p2.waitForTimeout(150);
+    const t=await leisteEinzeilig(p2,'#trace-actions');assert.ok(t.spanne<6&&t.innen,`${w}: Nachzeichnung einzeilig ${JSON.stringify(t)}`);assert.equal(t.angedockt,w>700,`${w}: angedockt`);
+    if(w>700){assert.ok(t.h<=52,`${w}: ${t.h} px`);assert.deepEqual(await spalteNeben(p2,'trace-spalte'),[],`${w}: Nachzeichnung`);}
+    await p2.locator('#trace-done').click();await p2.locator('#trace-later').click();await p2.locator('#trace-actions').waitFor({state:'hidden'});await p2.locator('#trace-proben-zu').click().catch(()=>{});
+    await page.setViewportSize({width:w,height:h});await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.waitForTimeout(150);
+    const s=await leisteEinzeilig(page,'#sketch-actions');assert.ok(s.spanne<6&&s.innen,`${w}: Skizze einzeilig ${JSON.stringify(s)}`);assert.equal(s.angedockt,w>700);
+    if(w>700){assert.ok(s.h<=52);assert.deepEqual(await spalteNeben(page,'sketch-spalte'),[],`${w}: Skizze`);}
+    if(w<=700)assert.equal(await page.locator('#sketch-actions #sketch-hint').isVisible(),true,`${w}: schmal – Board wie bisher`);
+    await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});
+   }
+  });
+  // Echtes WebKit meldet beim Ändern der Fenstergröße während des Zeichnens „ResizeObserver loop completed with undelivered notifications“ –
+  // ein Browser-Hinweis (die Meldungen kommen einen Frame später an), kein Fehler der App. Nur diese eine Meldung wird übergangen (2.11.0).
+  assert.deepEqual(errors.filter(m=>m!=='ResizeObserver loop completed with undelivered notifications.'),[]);
  }finally{await browser.close();}
 }
