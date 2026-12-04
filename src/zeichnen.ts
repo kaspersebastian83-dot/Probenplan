@@ -444,7 +444,8 @@ function fokusAufWerkzeug(){const a=document.activeElement;if(a&&a!==document.bo
 /** Werkzeugzeile immer eine Zeile: passt sie nicht, zeigen die Werkzeuge nur ihr Zeichen (Name bleibt als title/aria-label). */
 function leisteMessen(){for(const l of [$('sketch-actions'),$('trace-actions')]){if(l.hidden)continue;const row=l.querySelector<HTMLElement>('.zeichen-werkzeuge')!;
   l.classList.remove('kompakt');if(row.scrollWidth>row.clientWidth+1)l.classList.add('kompakt');}}
-new ResizeObserver(()=>{if(sketching)leisteMessen();}).observe($('stage'));
+// im nächsten Frame messen: Layout im ResizeObserver-Rückruf zu ändern meldet WebKit als „ResizeObserver loop …“
+let messenAngefragt=0;new ResizeObserver(()=>{if(!sketching||messenAngefragt)return;messenAngefragt=requestAnimationFrame(()=>{messenAngefragt=0;if(sketching)leisteMessen();});}).observe($('stage'));
 /** Spalte rechts: beim Start auf (vorheriger Zustand gemerkt), am Ende zurück; „auf“, wenn ein Feld dort gebraucht wird. Im Board nichts. */
 const spalte=(was:'start'|'ende'|'auf')=>{if(was==='ende'||!imBoard()){const zu=!document.body.classList.contains('panel-open');wirt.spalte(was);if(was==='auf'&&zu)auswahlZeigen();}};
 /** Nach dem Aufklappen für ein Feld (Review 2.11.0): liegt das Gewählte jetzt hinter der Spalte, die Ansicht so weit schieben, dass es wieder ganz zu sehen ist (Maßstab bleibt). */
