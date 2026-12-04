@@ -454,7 +454,7 @@ function zeichenSpalte(was:'start'|'ende'|'auf'){const offen=document.body.class
   else if(was==='ende'){if(spalteVorher!==null&&spalteVorher!==offen)setPanel(spalteVorher);spalteVorher=null;}
   else if(!offen)setPanel(true,false);}
 /* Skizze (ab 1.21): das Zeichen-Werkzeug liegt ab 2.3.0 in zeichnen.ts; hier nur Anlegen und Öffnen. */
-zeichner=skizzenEditor({get project(){return project;},get camera(){return camera;},set camera(c){camera=c;},get busy(){return busy;},get cropping(){return cropping;},set cropping(v){cropping=v;},svg,image,layer:sketchLayer,$,input,updateCamera,point,mutate,toast,setMode,render:()=>render(),fit:()=>fit(),fitBelow,requireFinished,clearSelection(){selected=null;selectedArea=null;},ask:(t,x,c,p)=>ask(t,x,c,p),kuerzel:kuerzelListe,zeige:zeigeProbe,spalte:zeichenSpalte});
+zeichner=skizzenEditor({get project(){return project;},get camera(){return camera;},set camera(c){camera=c;},get busy(){return busy;},get cropping(){return cropping;},set cropping(v){cropping=v;},svg,image,layer:sketchLayer,$,input,updateCamera,point,mutate,toast,setMode,render:()=>render(),fit:()=>fit(),fitBelow,requireFinished,clearSelection(){selected=null;selectedArea=null;},ask:(t,x,c,p)=>ask(t,x,c,p),kuerzel:kuerzelListe,zeige:zeigeProbe,spalte:zeichenSpalte,get kameraBreite(){return kameraBreite;}});
 const startSketch=()=>zeichner!.start();
 $('trace-edit').onclick=()=>zeichner!.nachzeichnen();
 async function newSketch(asSheet:boolean){
@@ -512,7 +512,7 @@ function terminRender(){
   const alle=Array.from({length:sheetCount(p)},(_,i)=>i);
   terminUI.render({blaetter:bl.drin,fehlendIn:anlage||all?alle:bl.drin,offen:anlage,was:anlage?'der Anlage Probenahme':all?'den Plänen':'diesem Plan',zusatz:all||anlage?ohneProbeText(bl.weg).trim():''});
 }
-async function install(p:Project,fromFolder=false,transition?:()=>void){await preserveUnsavedProject();transition?.();if(folder&&!fromFolder){folderDirty=true;if(!p.report)p.report=folder.name;}labUI?.reset();if(!folder)stornoStand=null;project=p;resultsManual=false;showResults=false;showTrace=false;selected=null;selectedArea=null;draftPoints=[];history.clear();cropping=false;cropRect=null;aligning=null;renderAlign();setMode('navigate');pk?.geladen(p);render();fit();persist(!fromFolder);$('export-result').hidden=true;anlagenBald();}
+async function install(p:Project,fromFolder=false,transition?:()=>void){await preserveUnsavedProject();transition?.();zeichner?.abbrechen();/* 2.11.0: ein offenes Zeichnen endet – die Arbeitskopie gehört zum alten Projekt */if(folder&&!fromFolder){folderDirty=true;if(!p.report)p.report=folder.name;}labUI?.reset();if(!folder)stornoStand=null;project=p;resultsManual=false;showResults=false;showTrace=false;selected=null;selectedArea=null;draftPoints=[];history.clear();cropping=false;cropRect=null;aligning=null;renderAlign();setMode('navigate');pk?.geladen(p);render();fit();persist(!fromFolder);$('export-result').hidden=true;anlagenBald();}
 function saveProject(){if(project&&requireFinished()&&folder){void saveToFolder(true);return;}if(project&&requireFinished())void download(new Blob([JSON.stringify(project)],{type:'application/json'}),`${project.report||'Probenplan'}.probenplan`);}
 /** Vor dem Ersetzen des Plans im Projektordner: dauerhafte Kopie der bisherigen Fassung („(Kopie vor dem Ersetzen …)“) –
  *  die automatische Bereinigung entfernt nur „(vorher …)“- und „(Speicherkandidat …)“-Kopien, diese nie. */

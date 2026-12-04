@@ -17,11 +17,12 @@ export interface Wirt {
   updateCamera():void; point(e:{clientX:number;clientY:number}):Point; mutate(fn:(p:Project)=>void):void; toast(message:string,error?:boolean):void;
   setMode(next:string):void; render():void; fit():void; /** leiste: unter der schmalen Werkzeugzeile einpassen (ab 2.11.0), sonst wie bisher unter dem Board */fitBelow(panel:string,leiste?:boolean):void; requireFinished():boolean; clearSelection():void;
   /** Spalte rechts (ab 2.11.0): start = auf und vorherigen Zustand merken, ende = zurück, auf = aufklappen (ohne neu einzupassen). */ spalte(was:'start'|'ende'|'auf'):void;
+  /** Breite der Zeichenfläche, für die die Kamera zuletzt gesetzt wurde (Maßstab = camera.width / kameraBreite). */ readonly kameraBreite?:number;
   /** Rückfrage mit Knöpfen (vorhandener Dialog). */ ask(title:string,text:string,choices:string[],primary?:string):Promise<string>;
   /** Kürzel der Mitarbeiterliste (falls geladen) – Vorschläge für „Wer prüft?“. */ kuerzel():string[];
   /** Probe im Plan zeigen: auswählen und in die Mitte holen. */ zeige(markerId:string):void;
 }
-export interface SkizzenEditor {readonly aktiv:boolean; readonly zieht:boolean; /** ab 2.11.0: Ziel, solange die Spalte rechts angedockt ist ('' sonst – auch schmal im Board) */readonly angedockt:''|'skizze'|'nachzeichnung'; /** Skizze bearbeiten */start():void; /** Räume über dem geladenen Plan nachzeichnen */nachzeichnen():void; render():void; resync():void; /** Karte „Proben und Räume“ von Hand öffnen (Schritt ②) – aktueller Stand, auch wenn es nichts zu zeigen gibt */vergleich():void; /** nach jedem Neuzeichnen der Karte: Liste „Proben und Räume“ aktuell halten */nachRender():void}
+export interface SkizzenEditor {/** Zeichnen ohne Rückfrage beenden, wenn ein anderes Projekt geladen wird (Review 2.11.0) – jede Aktion ist schon übernommen */abbrechen():void; readonly aktiv:boolean; readonly zieht:boolean; /** ab 2.11.0: Ziel, solange die Spalte rechts angedockt ist ('' sonst – auch schmal im Board) */readonly angedockt:''|'skizze'|'nachzeichnung'; /** Skizze bearbeiten */start():void; /** Räume über dem geladenen Plan nachzeichnen */nachzeichnen():void; render():void; resync():void; /** Karte „Proben und Räume“ von Hand öffnen (Schritt ②) – aktueller Stand, auch wenn es nichts zu zeigen gibt */vergleich():void; /** nach jedem Neuzeichnen der Karte: Liste „Proben und Räume“ aktuell halten */nachRender():void}
 /** Wohin gezeichnet wird. */
 type Ziel='skizze'|'nachzeichnung';
 /** Was im Nachzeichnen zu sehen ist: Plan und Nachzeichnung, nur der Plan, nur die Nachzeichnung. */
@@ -169,7 +170,7 @@ function renderSketch(){
   input('sketch-schematic').checked=!!s.schematic;if(room)input('sketch-fire').checked=!!room.fire;
   $('mode-hint').textContent='Skizze';
 }
-function startSketch(){if(!wirt.project?.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;sketching={ziel:'skizze',ansicht:'beides',pruefen:false,s:extendSketch(wirt.project.plan.sketch),tool:wirt.project.plan.sketch.rooms.length||wirt.project.plan.sketch.walls.length||wirt.project.plan.sketch.objects?.length?'select':'room',sel:null,drag:null,draft:null,draftWall:null};wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='sketch';const sk0=wirt.project.plan.sketch,leer=!sk0.rooms.length&&!sk0.walls.length&&!sk0.texts.length&&!sk0.objects?.length;$('sketch-list-panel').hidden=!(leer&&quickSketchOn());render();renderSketch();leisteMessen();fitBelow('sketch-actions',!imBoard());renderSketch();if(!$('sketch-list-panel').hidden)focusField('sketch-list');}
+function startSketch(){if(!wirt.project?.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;sketching={ziel:'skizze',ansicht:'beides',pruefen:false,s:extendSketch(wirt.project.plan.sketch),tool:wirt.project.plan.sketch.rooms.length||wirt.project.plan.sketch.walls.length||wirt.project.plan.sketch.objects?.length?'select':'room',sel:null,drag:null,draft:null,draftWall:null};wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='sketch';const sk0=wirt.project.plan.sketch,leer=!sk0.rooms.length&&!sk0.walls.length&&!sk0.texts.length&&!sk0.objects?.length;$('sketch-list-panel').hidden=!(leer&&quickSketchOn());render();renderSketch();leisteMessen();fitBelow('sketch-actions',!imBoard());renderSketch();fokusAufWerkzeug();if(!$('sketch-list-panel').hidden)focusField('sketch-list');}
 function endSketch(){if(!sketching)return;
   // Zeichenfläche auf den Inhalt zuschneiden (1 m Rand); Proben und Flächen wandern mit – ein Rückgängig-Schritt, nur wenn sich etwas ändert.
   const {sketch,dx,dy}=trimSketch(sketching.s);if(wirt.project?.plan.sketch&&(dx||dy||sketch.width!==wirt.project.plan.width||sketch.height!==wirt.project.plan.height))mutate(p=>{p.plan=sketchPlan(sketch,p.plan);for(const m of p.markers){m.x-=dx;m.y-=dy;m.lx-=dx;m.ly-=dy;}for(const a of p.areas||[])a.points=a.points.map(q=>({x:q.x-dx,y:q.y-dy}));});
@@ -396,7 +397,7 @@ function traceDrop(sk:Arbeit,d:Zug){
 }
 function startTrace(){const p=wirt.project;if(!p||p.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;
   sketching={ziel:'nachzeichnung',ansicht:'beides',pruefen:false,s:traceAlsSkizze(p.plan),tool:'room',sel:null,drag:null,draft:null,draftWall:null,joining:false,draftOpening:null};werOffen=false;abgleich=null;renderAbgleich();
-  wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='trace';render();renderSketch();leisteMessen();fitBelow('trace-actions',!imBoard());renderSketch();}
+  wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='trace';render();renderSketch();leisteMessen();fitBelow('trace-actions',!imBoard());renderSketch();fokusAufWerkzeug();}
 function endTrace(){if(!sketching)return;sketching=null;image.style.visibility='';wirt.cropping=false;setMode('navigate');renderSketch();spalte('ende');render();fit();}
 document.querySelectorAll<HTMLButtonElement>('[data-trace-tool]').forEach(b=>b.onclick=()=>{if(!sketching||sketching.pruefen)return;sketching.tool=b.dataset.traceTool as SketchTool;if(sketching.tool==='object'&&sketching.sel?.type!=='object')sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.draftObject=null;sketching.joining=false;renderSketch();});
 document.querySelectorAll<HTMLButtonElement>('[data-trace-view]').forEach(b=>b.onclick=()=>{if(!sketching)return;sketching.ansicht=b.dataset.traceView as Ansicht;renderSketch();});
@@ -434,24 +435,42 @@ function imBoard(){return $('sketch-spalte').parentElement===$('sketch-actions')
 function platz(){
   const rechts=schmal()?null:document.getElementById('pk-sz'),stage=$('stage'),sl=$('sketch-actions'),tl=$('trace-actions');
   if(tl.parentElement!==stage||stage.lastElementChild!==tl||tl.previousElementSibling!==sl)stage.append(sl,tl);
+  const fokus=document.activeElement;
   for(const [l,sp] of [[sl,$('sketch-spalte')],[tl,$('trace-spalte')]] as const){const ziel=rechts||l;if(sp.parentElement!==ziel)ziel.append(sp);l.classList.toggle('angedockt',!!rechts);}
+  if(fokus instanceof HTMLElement&&fokus!==document.activeElement&&fokus.isConnected)fokus.focus({preventScroll:true});   // Umhängen nimmt den Fokus (z. B. Telefon drehen beim Tippen)
 }
+/** Start per Tastatur (Review 2.11.0): der Startknopf steht in Schritt ①, der beim Zeichnen verschwindet – Fokus auf das gewählte Werkzeug. */
+function fokusAufWerkzeug(){const a=document.activeElement;if(a&&a!==document.body&&(a as HTMLElement).offsetParent)return;document.querySelector<HTMLElement>(`${sketching?.ziel==='nachzeichnung'?'[data-trace-tool]':'[data-sketch-tool]'}[aria-pressed="true"]`)?.focus({preventScroll:true});}
 /** Werkzeugzeile immer eine Zeile: passt sie nicht, zeigen die Werkzeuge nur ihr Zeichen (Name bleibt als title/aria-label). */
 function leisteMessen(){for(const l of [$('sketch-actions'),$('trace-actions')]){if(l.hidden)continue;const row=l.querySelector<HTMLElement>('.zeichen-werkzeuge')!;
   l.classList.remove('kompakt');if(row.scrollWidth>row.clientWidth+1)l.classList.add('kompakt');}}
 new ResizeObserver(()=>{if(sketching)leisteMessen();}).observe($('stage'));
 /** Spalte rechts: beim Start auf (vorheriger Zustand gemerkt), am Ende zurück; „auf“, wenn ein Feld dort gebraucht wird. Im Board nichts. */
-const spalte=(was:'start'|'ende'|'auf')=>{if(was==='ende'||!imBoard())wirt.spalte(was);};
+const spalte=(was:'start'|'ende'|'auf')=>{if(was==='ende'||!imBoard()){const zu=!document.body.classList.contains('panel-open');wirt.spalte(was);if(was==='auf'&&zu)auswahlZeigen();}};
+/** Nach dem Aufklappen für ein Feld (Review 2.11.0): liegt das Gewählte jetzt hinter der Spalte, die Ansicht so weit schieben, dass es wieder ganz zu sehen ist (Maßstab bleibt). */
+function auswahlZeigen(){const sk=sketching,sel=sk?.sel;if(!sk||!sel)return;const s=sk.s;let b:{l:number;r:number}|null=null;
+  const r=sel.type==='room'?s.rooms.find(x=>x.id===sel.id):sel.type==='object'?s.objects?.find(x=>x.id===sel.id):undefined;
+  if(r)b={l:r.x,r:r.x+r.w};
+  else if(sel.type==='wall'){const w=s.walls.find(x=>x.id===sel.id);if(w)b={l:Math.min(w.x1,w.x2),r:Math.max(w.x1,w.x2)};}
+  else if(sel.type==='opening'){const o=s.openings.find(x=>x.id===sel.id);if(o)b={l:o.x-o.w/2,r:o.x+o.w/2};}
+  else if(sel.type==='text'){const t=s.texts.find(x=>x.id===sel.id);if(t){const hw=Math.max(20,t.size*.3*t.text.length);b={l:t.x-hw,r:t.x+hw};}}
+  if(!b)return;const rect=svg.getBoundingClientRect();if(!(rect.width>0))return;
+  const cam=wirt.camera,k=cam.width/Math.max(1,wirt.kameraBreite||rect.width),breite=rect.width*k,rand=24*k;
+  let x=cam.x;if(b.r+rand>x+breite)x=b.r+rand-breite;if(b.l-rand<x)x=b.l-rand;if(x===cam.x&&breite===cam.width)return;
+  wirt.camera={...cam,x,width:breite,height:rect.height*k};updateCamera();}
 matchMedia(SCHMAL).addEventListener('change',()=>{if(!sketching)return;const vorher=imBoard();platz();if(imBoard()===vorher)return;
   if(imBoard())wirt.spalte('ende');else wirt.spalte('start');render();renderSketch();leisteMessen();});
 /** Doppeltipp (ab 2.11.0) auf Raum, Text oder Objekt: Spalte auf, Fokus ins Namensfeld. Zwei Tipps ohne Ziehen auf dasselbe, kurz nacheinander. */
 let letzterTipp:{t:number;x:number;y:number;id:string}|null=null;
 function doppeltipp(e:PointerEvent,d:Zug){const sk=sketching,sel=sk?.sel;
-  if(!sk||d.moved||d.kind==='pan'||!sel||!['room','text','object'].includes(sel.type)||sk.pruefen){letzterTipp=null;return;}
+  // Skizze, Werkzeug Raum/Wand/Tür/Fenster/Text: ein Tipp ändert die Auswahl nicht – dann ist es kein Tipp auf das Gewählte (Review 2.11.0)
+  if(!sk||d.moved||d.kind==='pan'||!sel||sk.pruefen||(sk.ziel==='skizze'&&d.kind==='draw'&&sk.tool!=='object')){letzterTipp=null;return;}
   const jetzt=performance.now(),vorher=letzterTipp;letzterTipp={t:jetzt,x:e.clientX,y:e.clientY,id:sel.id};
   if(!vorher||vorher.id!==sel.id||jetzt-vorher.t>450||Math.hypot(e.clientX-vorher.x,e.clientY-vorher.y)>16)return;
   letzterTipp=null;const z=sk.ziel==='skizze'?'sketch':'trace';
-  focusField(sel.type==='room'?`${z}-name`:sel.type==='text'?'sketch-text':`${z}-obj-name`);}
+  // Wand, Tür, Fenster (Review 2.11.0): Skizze mit Längen-/Breitenfeld, Nachzeichnung ohne Feld – dann nur aufklappen
+  const feld=sel.type==='room'?`${z}-name`:sel.type==='text'?'sketch-text':sel.type==='object'?`${z}-obj-name`:z==='sketch'?(sel.type==='wall'?'sketch-wl':'sketch-ow'):'';
+  if(feld)focusField(feld);else spalte('auf');}
 /* ---------- Objekte (ab 2.10.0) ----------
    Aufziehen wie ein Raum, Form „Rechteck“ oder „Rund“ (fast quadratisch → Kreis), Name, verschieben, Größe nur am Griff unten rechts, duplizieren,
    löschen – je Aktion ein Rückgängig-Schritt. Objekte rasten an Raumkanten und Wänden ein, aber nichts rastet an Objekten (sie stehen in keiner
@@ -519,5 +538,5 @@ function neuLaden(){const p=wirt.project?.plan;if(!sketching||!p)return false;
   if(sketching.ziel==='nachzeichnung'){if(p.sketch)return false;sketching.s=traceAlsSkizze(p);return true;}
   if(!p.sketch)return false;sketching.s=extendSketch(p.sketch);return true;}
 function resyncSketch(){if(!sketching)return;if(neuLaden()){sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.draftObject=null;sketching.joining=false;if(sketching.ziel==='nachzeichnung'&&sketching.pruefen&&nichtsZuPruefen(wirt.project?.plan.trace))sketching.pruefen=false;renderSketch();}else if(sketching.ziel==='nachzeichnung')endTrace();else endSketch();}
-return {get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},get angedockt(){return sketching&&!imBoard()?sketching.ziel:'';},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||nichtsZuPruefen(p.plan.trace))return;abgleichOeffnen(true);}};
+return {abbrechen(){if(!sketching)return;sketching=null;letzterTipp=null;image.style.visibility='';$('sketch-list-panel').hidden=true;renderSketch();spalte('ende');},get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},get angedockt(){return sketching&&!imBoard()?sketching.ziel:'';},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||nichtsZuPruefen(p.plan.trace))return;abgleichOeffnen(true);}};
 }

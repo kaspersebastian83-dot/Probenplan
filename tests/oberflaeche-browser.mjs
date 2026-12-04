@@ -180,6 +180,31 @@ for(const engine of ['chromium','webkit']){
    assert.equal(await page.evaluate(()=>!!document.activeElement?.closest('#side-panel')),true,`nach „Skizze fertig“ kommt die Spalte (${await fokus(page)})`);
    await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});
   });
+  await check(`${engine}: Review – Raum am rechten Rand bei zugeklappter Spalte bleibt nach dem Aufklappen sichtbar; Tipp ins Leere mit Werkzeug Raum ist kein Doppeltipp; Doppeltipp auf eine Wand öffnet mit Fokus in der Wandlänge`,async()=>{
+   await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.locator('#panel-close').click();
+   const d=await page.locator('#drawing').boundingBox();await page.locator('[data-sketch-tool="room"]').click();
+   await page.mouse.move(d.x+d.width-170,d.y+d.height*.45);await page.mouse.down();await page.mouse.move(d.x+d.width-110,d.y+d.height*.5,{steps:4});await page.mouse.move(d.x+d.width-40,d.y+d.height*.6,{steps:4});await page.mouse.up();
+   await page.waitForFunction(()=>document.activeElement?.id==='sketch-name');assert.equal(await offen(page),true);await page.waitForTimeout(200);
+   const sichtbar=await page.evaluate(()=>{const d=document.getElementById('drawing').getBoundingClientRect(),r=[...document.querySelectorAll('#sketch-overlay rect')].find(x=>x.getAttribute('stroke')==='#3f74b5'&&!x.hasAttribute('stroke-dasharray'))?.getBoundingClientRect();return !!r&&r.right<=d.right+1&&r.left>=d.left-1;});
+   assert.equal(sichtbar,true,'der neue Raum liegt nicht hinter der Spalte');
+   await page.locator('#sketch-name').blur();await page.locator('#panel-close').click();await page.locator('[data-sketch-tool="room"]').click();
+   const leer=await toScreen(page,-200,-200);await page.mouse.click(leer.x,leer.y);await page.waitForTimeout(60);await page.mouse.click(leer.x,leer.y);await page.waitForTimeout(400);
+   assert.equal(await offen(page),false,'Doppelklick ins Leere mit Werkzeug Raum öffnet nichts');
+   await page.keyboard.press('Escape');await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});await pk.spalte(page);
+   // Wand auf einer frischen Skizze (keine Raumkante darunter)
+   const c3=await browser.newContext({viewport:{width:1366,height:700}});await c3.addInitScript(()=>{localStorage.setItem('plankit-schnellskizze','0');});const p3=await c3.newPage();p3.on('pageerror',e=>errors.push(e.message));
+   await p3.goto(base);await p3.locator('#welcome-sketch').click();await p3.locator('#sketch-actions').waitFor();await p3.locator('#panel-close').click();
+   const d2=await p3.locator('#base-plan').boundingBox(),wy=d2.y+d2.height*.9;await p3.locator('[data-sketch-tool="wall"]').click();
+   await p3.mouse.move(d2.x+d2.width*.1,wy);await p3.mouse.down();await p3.mouse.move(d2.x+d2.width*.3,wy,{steps:4});await p3.mouse.move(d2.x+d2.width*.5,wy,{steps:4});await p3.mouse.up();
+   assert.equal(await offen(p3),false,'Wand ziehen öffnet nichts');await p3.locator('[data-sketch-tool="select"]').click();await p3.keyboard.press('Escape');
+   await p3.mouse.click(d2.x+d2.width*.3,wy);await p3.waitForTimeout(60);await p3.mouse.click(d2.x+d2.width*.3,wy);await p3.waitForFunction(()=>document.activeElement?.id==='sketch-wl');assert.equal(await offen(p3),true);
+   await c3.close();
+  });
+  await check(`${engine}: Review – 760 px mit offener Spalte: Rückgängig und Einpassen bleiben frei (keine Hinweiskarte beim Zeichnen)`,async()=>{
+   await page.setViewportSize({width:760,height:700});await pk.schritt(page,1);await page.locator('#sketch-edit').click();await page.locator('#sketch-actions').waitFor();await page.waitForTimeout(200);
+   for(const id of ['undo','fit'])assert.equal(await page.locator(`#${id}`).evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!t&&(t===e||e.contains(t));}),true,id);
+   await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});await page.setViewportSize({width:1366,height:700});
+  });
   // Nachzeichnung über einem Bildplan
   const context2=await browser.newContext({viewport:{width:1366,height:700}}),p2=await context2.newPage();p2.on('pageerror',e=>errors.push(e.message));await p2.goto(base);
   await p2.locator('#file').setInputFiles({name:'plan.svg',mimeType:'image/svg+xml',buffer:svg});await p2.locator('#welcome').waitFor({state:'hidden'});
