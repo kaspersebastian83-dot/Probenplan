@@ -193,7 +193,9 @@ function markerWert(m:Marker){if(!showResults||!project?.results)return '';const
 /** Plan → Liste: Zeile des Punkts unter der Maus hervorheben. */
 marks.addEventListener('pointerover',e=>{if((e as PointerEvent).pointerType==='touch')return;labUI?.listeHover((e.target as Element).closest('[data-id]')?.getAttribute('data-id')||null);});
 marks.addEventListener('pointerleave',()=>labUI?.listeHover(null));
-function updateCamera(){svg.setAttribute('viewBox',`${camera.x} ${camera.y} ${camera.width} ${camera.height}`);$('zoom-value').textContent=`${Math.round(fitWidth/camera.width*100)} %`;renderMarkers();renderTraceView();renderCrop();if(aligning)renderAlign();if(warping)renderWarp();if(zeichner?.aktiv)zeichner.render();if(cropping&&!aligning&&!warping&&!zeichner?.aktiv)renderCrop();}
+/** Breite der Zeichenfläche, für die die Kamera zuletzt gesetzt wurde (2.11.0: Maßstab halten, wenn beim Zeichnen die Spalte auf-/zuklappt). */
+let kameraBreite=0;
+function updateCamera(){svg.setAttribute('viewBox',`${camera.x} ${camera.y} ${camera.width} ${camera.height}`);if(zeichner?.aktiv)kameraBreite=svg.getBoundingClientRect().width;$('zoom-value').textContent=`${Math.round(fitWidth/camera.width*100)} %`;renderMarkers();renderTraceView();renderCrop();if(aligning)renderAlign();if(warping)renderWarp();if(zeichner?.aktiv)zeichner.render();if(cropping&&!aligning&&!warping&&!zeichner?.aktiv)renderCrop();}
 function fit(){if(!project)return;const b=bounds(labeledView(project)),rect=svg.getBoundingClientRect(),ratio=rect.width/rect.height||1;let w=b.width*1.14,h=b.height*1.14;if(w/h<ratio)w=h*ratio;else h=w/ratio;camera={x:b.x+(b.width-w)/2,y:b.y+(b.height-h)/2,width:w,height:h};
   // 2.0: Schritte/Plan-Chips oben und Hinweiskarte/Zoom unten schweben auf der Karte – „Einpassen“ legt den Plan in den freien Teil.
   const r=pk?.rand();if(r&&(r.top||r.bottom)&&rect.width>0&&rect.height>0){const aw=rect.width,ah=Math.max(80,rect.height-r.top-r.bottom),k=Math.max(b.width*1.08/aw,b.height*1.08/ah);camera={x:b.x+b.width/2-aw/2*k,y:b.y+b.height/2-(r.top+ah/2)*k,width:rect.width*k,height:rect.height*k};}
@@ -439,10 +441,20 @@ window.addEventListener('keydown',e=>{
   const t=e.target;if(t instanceof Element&&t.closest('input,textarea,select'))return;
   if(e.key==='Enter'&&!(t instanceof HTMLButtonElement)){e.preventDefault();$('warp-confirm').click();}
 });
-function fitBelow(panel:string){if(!project)return;const r=svg.getBoundingClientRect(),top=$(panel).offsetHeight+70,availH=Math.max(120,r.height-top-24),W=project.plan.width,H=project.plan.height;
+function fitBelow(panel:string,leiste=false){if(!project)return;const r=svg.getBoundingClientRect(),W=project.plan.width,H=project.plan.height;
+  // 2.11.0: unter der schmalen Werkzeugzeile des Zeichnens (oben an der Karte) – nur ihre Höhe zählt, knapper Rand
+  if(leiste){const b=$(panel).getBoundingClientRect(),top=Math.max(0,b.bottom-r.top)+10,availH=Math.max(120,r.height-top-12),k=Math.max(W/(r.width*.94),H/availH);
+    camera={x:W/2-r.width*k/2,y:-(top*k)-(availH*k-H)/2,width:r.width*k,height:r.height*k};updateCamera();return;}
+  const top=$(panel).offsetHeight+70,availH=Math.max(120,r.height-top-24);
   const k=Math.max(W/(r.width*.92),H/(availH*.92));camera={x:W/2-r.width*k/2,y:-(top*k)-(availH*k-H)/2,width:r.width*k,height:r.height*k};updateCamera();}
+/** Spalte rechts beim Zeichnen (ab 2.11.0): beim Start auf, der vorherige Zustand (plankit:panel) kommt nach „fertig“ zurück. */
+let spalteVorher:boolean|null=null;
+function zeichenSpalte(was:'start'|'ende'|'auf'){const offen=document.body.classList.contains('panel-open');
+  if(was==='start'){if(spalteVorher===null)spalteVorher=offen;if(!offen)setPanel(true,false);}
+  else if(was==='ende'){if(spalteVorher!==null&&spalteVorher!==offen)setPanel(spalteVorher);spalteVorher=null;}
+  else if(!offen)setPanel(true,false);}
 /* Skizze (ab 1.21): das Zeichen-Werkzeug liegt ab 2.3.0 in zeichnen.ts; hier nur Anlegen und Öffnen. */
-zeichner=skizzenEditor({get project(){return project;},get camera(){return camera;},set camera(c){camera=c;},get busy(){return busy;},get cropping(){return cropping;},set cropping(v){cropping=v;},svg,image,layer:sketchLayer,$,input,updateCamera,point,mutate,toast,setMode,render:()=>render(),fit:()=>fit(),fitBelow,requireFinished,clearSelection(){selected=null;selectedArea=null;},ask:(t,x,c,p)=>ask(t,x,c,p),kuerzel:kuerzelListe,zeige:zeigeProbe});
+zeichner=skizzenEditor({get project(){return project;},get camera(){return camera;},set camera(c){camera=c;},get busy(){return busy;},get cropping(){return cropping;},set cropping(v){cropping=v;},svg,image,layer:sketchLayer,$,input,updateCamera,point,mutate,toast,setMode,render:()=>render(),fit:()=>fit(),fitBelow,requireFinished,clearSelection(){selected=null;selectedArea=null;},ask:(t,x,c,p)=>ask(t,x,c,p),kuerzel:kuerzelListe,zeige:zeigeProbe,spalte:zeichenSpalte});
 const startSketch=()=>zeichner!.start();
 $('trace-edit').onclick=()=>zeichner!.nachzeichnen();
 async function newSketch(asSheet:boolean){
@@ -636,7 +648,10 @@ function endPointer(e:PointerEvent,cancel=false){if(cropping)return;pointers.del
 svg.addEventListener('pointerup',e=>endPointer(e));svg.addEventListener('pointercancel',e=>endPointer(e,true));
 // 2.0: Bühne oder Zeichenfläche ändert die Größe (Fenster, Spalte, auf dem Telefon die Leisten über/unter der Karte). War die Ansicht
 // genau eingepasst, wird neu eingepasst; sonst bleibt der Maßstab und nur die Höhe passt sich an (wie bisher).
-const groesse=()=>{if(!project)return;const rect=svg.getBoundingClientRect();if(!(rect.width>0&&rect.height>0))return;if(letzteEinpassung===JSON.stringify(camera)&&!cropping){fit();return;}const h=camera.width*rect.height/rect.width;if(Number.isFinite(h)){camera.y+=(camera.height-h)/2;camera.height=h;updateCamera();}};
+// 2.11.0: Beim Zeichnen bleibt der Maßstab auch beim Auf-/Zuklappen der Spalte – der linke Rand bleibt stehen, rechts kommt Karte dazu oder geht weg (nie neu einpassen).
+const groesse=()=>{if(!project)return;const rect=svg.getBoundingClientRect();if(!(rect.width>0&&rect.height>0))return;if(letzteEinpassung===JSON.stringify(camera)&&!cropping){fit();return;}
+  if(zeichner?.aktiv&&kameraBreite>0&&Math.abs(kameraBreite-rect.width)>.5)camera.width*=rect.width/kameraBreite;
+  const h=camera.width*rect.height/rect.width;if(Number.isFinite(h)){camera.y+=(camera.height-h)/2;camera.height=h;updateCamera();}};
 {const ro=new ResizeObserver(groesse);ro.observe($('stage'));ro.observe(svg);}
 input('quality').onchange=dimensions;input('format').addEventListener('change',dimensions);input('view').addEventListener('change',dimensions);input('scope').addEventListener('change',dimensions);
 /** Gemeinsame Namensregel (2.7.0): Probenplan <Ordner>[ - <Plan>][ - Termin TT.MM.JJJJ | - alle Termine][ - Ergebniskarte] – ein Termin wie bis 2.6.3. */
@@ -1596,7 +1611,7 @@ document.getElementById('wand-title')!.insertAdjacentHTML('afterend',`<p class="
   const versionZeile=document.createElement('p');versionZeile.id='pk-version-zeile';versionZeile.className='tiny';versionZeile.append(`PlanKit ${$('app-version').textContent?.replace(/^v/,'')} · `,$('offline'));
   for(const h3 of hilfe.querySelectorAll('h3'))if(/^Neu in PlanKit/.test(h3.textContent||'')){h3.before(neu,versionZeile,neuP);break;}
 }
-pk=new Oberflaeche({project:()=>project,mode:()=>mode,setMode:m=>setMode(m),render,fit,refit:nachEinpassen,blocked:()=>busy||cropping||!!draftPoints.length,cropping:()=>cropping,folder:()=>folder?.name||null,labUI:()=>labUI,
+pk=new Oberflaeche({zeichnen:()=>zeichner?.angedockt||'',project:()=>project,mode:()=>mode,setMode:m=>setMode(m),render,fit,refit:nachEinpassen,blocked:()=>busy||cropping||!!draftPoints.length,cropping:()=>cropping,folder:()=>folder?.name||null,labUI:()=>labUI,
   showSheet,openSheetMenu,deselect:still=>{selected=null;selectedArea=null;if(!still)render();},entwurf:()=>!!draftPoints.length,selectedId:()=>selected,exportCard,dimensions,folderSupported,toast,terminStand:()=>terminUI.stand()});
 terminUI.aufbauen($('view-field'),$('proben-section'));
 // 2.7.0: bestehende Pläne mit einem Namen, den BerichtKit/Projektzentrale als Termin oder Ergebniskarte lesen – gelb, nie still umbenannt

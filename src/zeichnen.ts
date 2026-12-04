@@ -15,12 +15,13 @@ export interface Wirt {
   svg:SVGSVGElement; image:SVGImageElement; layer:SVGGElement;
   $:<T extends HTMLElement=HTMLElement>(id:string)=>T; input:(id:string)=>HTMLInputElement;
   updateCamera():void; point(e:{clientX:number;clientY:number}):Point; mutate(fn:(p:Project)=>void):void; toast(message:string,error?:boolean):void;
-  setMode(next:string):void; render():void; fit():void; fitBelow(panel:string):void; requireFinished():boolean; clearSelection():void;
+  setMode(next:string):void; render():void; fit():void; /** leiste: unter der schmalen Werkzeugzeile einpassen (ab 2.11.0), sonst wie bisher unter dem Board */fitBelow(panel:string,leiste?:boolean):void; requireFinished():boolean; clearSelection():void;
+  /** Spalte rechts (ab 2.11.0): start = auf und vorherigen Zustand merken, ende = zurück, auf = aufklappen (ohne neu einzupassen). */ spalte(was:'start'|'ende'|'auf'):void;
   /** Rückfrage mit Knöpfen (vorhandener Dialog). */ ask(title:string,text:string,choices:string[],primary?:string):Promise<string>;
   /** Kürzel der Mitarbeiterliste (falls geladen) – Vorschläge für „Wer prüft?“. */ kuerzel():string[];
   /** Probe im Plan zeigen: auswählen und in die Mitte holen. */ zeige(markerId:string):void;
 }
-export interface SkizzenEditor {readonly aktiv:boolean; readonly zieht:boolean; /** Skizze bearbeiten */start():void; /** Räume über dem geladenen Plan nachzeichnen */nachzeichnen():void; render():void; resync():void; /** Karte „Proben und Räume“ von Hand öffnen (Schritt ②) – aktueller Stand, auch wenn es nichts zu zeigen gibt */vergleich():void; /** nach jedem Neuzeichnen der Karte: Liste „Proben und Räume“ aktuell halten */nachRender():void}
+export interface SkizzenEditor {readonly aktiv:boolean; readonly zieht:boolean; /** ab 2.11.0: Ziel, solange die Spalte rechts angedockt ist ('' sonst – auch schmal im Board) */readonly angedockt:''|'skizze'|'nachzeichnung'; /** Skizze bearbeiten */start():void; /** Räume über dem geladenen Plan nachzeichnen */nachzeichnen():void; render():void; resync():void; /** Karte „Proben und Räume“ von Hand öffnen (Schritt ②) – aktueller Stand, auch wenn es nichts zu zeigen gibt */vergleich():void; /** nach jedem Neuzeichnen der Karte: Liste „Proben und Räume“ aktuell halten */nachRender():void}
 /** Wohin gezeichnet wird. */
 type Ziel='skizze'|'nachzeichnung';
 /** Was im Nachzeichnen zu sehen ist: Plan und Nachzeichnung, nur der Plan, nur die Nachzeichnung. */
@@ -70,19 +71,27 @@ let sketching:Arbeit|null=null;
    Kein Plan vorhanden: Räume als Rechtecke mit Maßen (Raster 10 cm, Einrasten an Wänden), freie auch schräge Wände,
    Türen und Fenster auf jeder Wand, freier Text. Ergebnis ist ein normaler SVG-Plan mit Maßstab; die Skizze bleibt am Plan. */
 /** „Objekt gewählt“ (ab 2.10.0): eine Zeile in der Leiste – Name, Rechteck · Rund, Duplizieren, Löschen. Ohne Auswahl beim Werkzeug „Objekt“ nur die Form für das nächste Objekt. */
-const objektZeile=(z:string)=>`<div class="align-row obj-fields" id="${z}-obj-fields" hidden><span id="${z}-obj-titel" class="obj-titel"></span><label id="${z}-obj-name-row">Name<input id="${z}-obj-name" maxlength="60" placeholder="z. B. Schaltschrank" autocomplete="off" list="objekt-namen"></label><span class="sketch-tools" role="group" aria-label="Form"><button data-obj-form="rect" data-obj-ziel="${z}" aria-pressed="true">▭ Rechteck</button><button data-obj-form="round" data-obj-ziel="${z}" aria-pressed="false">◯ Rund</button></span><button id="${z}-obj-dup" title="Gleiches Objekt daneben (Name und Form bleiben)">Duplizieren</button><button id="${z}-obj-delete" class="danger">Löschen</button></div>`;
+const objektZeile=(z:string)=>`<div class="align-row obj-fields" id="${z}-obj-fields" hidden><span id="${z}-obj-titel" class="obj-titel"></span><label id="${z}-obj-name-row"><span class="feld-name">Name</span><input id="${z}-obj-name" maxlength="60" placeholder="z. B. Schaltschrank" autocomplete="off" list="objekt-namen"></label><span class="sketch-tools" role="group" aria-label="Form"><button data-obj-form="rect" data-obj-ziel="${z}" aria-pressed="true">▭ Rechteck</button><button data-obj-form="round" data-obj-ziel="${z}" aria-pressed="false">◯ Rund</button></span><button id="${z}-obj-dup" title="Gleiches Objekt daneben (Name und Form bleiben)">Duplizieren</button><button id="${z}-obj-delete" class="danger">Löschen</button></div>`;
 const OBJ_HINT='Objekt: Rechteck oder Kreis aufziehen und benennen. Lang und schmal für Kanäle und Trassen.';
-const SKETCH_TOOLS:[SketchTool,string][]=[['room','▭ Raum'],['wall','╱ Wand'],['door','◠ Tür'],['window','▭▭ Fenster'],['object','◫ Objekt'],['text','T Text'],['select','↖ Auswählen']];
-$('stage').insertAdjacentHTML('beforeend',`<div id="sketch-actions" hidden><div class="align-row"><span class="sketch-tools" role="group" aria-label="Werkzeug">${SKETCH_TOOLS.map(([t,l])=>`<button data-sketch-tool="${t}" aria-pressed="${t==='room'}">${l}</button>`).join('')}</span><button id="sketch-done" class="primary">Skizze fertig ✓</button></div>
-<div class="align-row" id="sketch-quick-row"><button id="sketch-list-open" title="Räume als Liste eintippen – PlanKit legt sie im Raster an, danach nur noch anordnen">☰ Räume aus Liste</button><label id="sketch-schematic-row" title="Ohne Maßstab und ohne m²; auf dem Plan steht „Skizze – nicht maßstäblich“"><input type="checkbox" id="sketch-schematic"> Skizze – nicht maßstäblich</label><label class="sketch-switch" title="Testfunktion: Räume aus Liste, „nicht maßstäblich“, Brandraum und Raum an der Probe. Aus = Skizze wie bisher."><input type="checkbox" id="sketch-quick"> Schnellskizze (Test)</label></div>
+const SKETCH_TOOLS:[SketchTool,string,string][]=[['room','▭','Raum'],['wall','╱','Wand'],['door','◠','Tür'],['window','▭▭','Fenster'],['object','◫','Objekt'],['text','T','Text'],['select','↖','Auswählen']];
+/** Werkzeugknopf (ab 2.11.0): Zeichen und Name getrennt – ist die Zeile zu eng, bleibt nur das Zeichen stehen (Name als title und aria-label). */
+const wzKnopf=(attr:string,t:string,zeichen:string,name:string,an:boolean)=>`<button ${attr}="${t}" aria-pressed="${an}" title="${name}" aria-label="${name}"><span class="wz-zeichen" aria-hidden="true">${zeichen}</span><span class="wz-name" aria-hidden="true"> ${name}</span></button>`;
+const NICHTS_GEWAEHLT='Nichts gewählt – etwas antippen, um es zu ändern.';
+/* Ab 2.11.0 angedockt: oben nur die schmale Werkzeugzeile (#sketch-actions bzw. #trace-actions, eine Zeile), alles andere in #sketch-spalte bzw.
+   #trace-spalte. Die Spalten stehen in der rechten Spalte (#pk-sz, statt Schritt ①); auf schmalen Bildschirmen (≤ 700 px) hängen sie wie bis
+   2.10 im Board unter der Werkzeugzeile. Alle Bedienelemente behalten IDs und Handler – sie werden nur umgehängt (platz()). */
+$('stage').insertAdjacentHTML('beforeend',`<div id="sketch-actions" class="zeichen-leiste" hidden><div class="align-row zeichen-werkzeuge"><span class="sketch-tools" role="group" aria-label="Werkzeug">${SKETCH_TOOLS.map(([t,z,n])=>wzKnopf('data-sketch-tool',t,z,n,t==='room')).join('')}</span><button id="sketch-done" class="primary">Skizze fertig ✓</button></div></div>
+<div id="sketch-spalte" class="zeichen-spalte" hidden><p id="sketch-hint" class="tiny"></p>
+<div class="align-row" id="sketch-quick-row"><button id="sketch-list-open" title="Räume als Liste eintippen – PlanKit legt sie im Raster an, danach nur noch anordnen">☰ Räume aus Liste</button><label id="sketch-schematic-row" title="Ohne Maßstab und ohne m²; auf dem Plan steht „Skizze – nicht maßstäblich“"><input type="checkbox" id="sketch-schematic"> Skizze – nicht maßstäblich</label></div>
 <div id="sketch-list-panel" hidden><label for="sketch-list">Räume – einer pro Zeile (Komma geht auch)</label><textarea id="sketch-list" rows="5" maxlength="4000" placeholder="Flur&#10;Küche Brandraum&#10;Wohnzimmer&#10;Bad"></textarea><p class="tiny">„Brandraum“ hinter dem Namen markiert den Raum. Danach Räume ziehen und anordnen – sie rasten aneinander ein.</p><div class="align-row"><button id="sketch-list-make" class="primary">Raster erzeugen</button><button id="sketch-list-cancel">Abbrechen</button></div></div>
-<p id="sketch-hint" class="tiny"></p>
-<div class="align-row" id="sketch-room-fields" hidden><label>Name<input id="sketch-name" maxlength="60"></label><label title="Größe des Raumnamens auf dem Plan – „automatisch“ richtet sich nach der Raumgröße">Schrift<select id="sketch-room-size"><option value="">automatisch</option>${ROOM_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>Breite<input id="sketch-w" inputmode="decimal" size="5"> m</label><label>Tiefe<input id="sketch-h" inputmode="decimal" size="5"> m</label><label id="sketch-fire-row"><input type="checkbox" id="sketch-fire"> Brandraum</label><button id="sketch-room-delete" class="danger">Raum löschen</button></div>
-<div class="align-row" id="sketch-wall-fields" hidden><label>Wandlänge<input id="sketch-wl" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-wall-angle"></span><button id="sketch-wall-delete" class="danger">Wand löschen</button></div>
-<div class="align-row" id="sketch-opening-fields" hidden><label><span id="sketch-ow-label">Breite</span><input id="sketch-ow" inputmode="decimal" size="5"> m</label><button id="sketch-door-flip">Aufschlag wechseln</button><button id="sketch-opening-delete" class="danger">Löschen</button></div>
-<div class="align-row" id="sketch-text-fields" hidden><label>Text<input id="sketch-text" maxlength="80"></label><label>Größe<select id="sketch-text-size">${TEXT_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button id="sketch-text-delete" class="danger">Text löschen</button></div>
-${objektZeile('sketch')}<datalist id="objekt-namen"></datalist>
-<div class="align-row" id="sketch-canvas-fields"><label>Zeichenfläche<input id="sketch-cw" inputmode="decimal" size="5"> ×<input id="sketch-ch" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-count"></span></div></div>`);
+<div class="align-row" id="sketch-canvas-fields"><label><span class="feld-name">Zeichenfläche</span><input id="sketch-cw" inputmode="decimal" size="5"> ×<input id="sketch-ch" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-count"></span></div>
+<div class="zeichen-gewaehlt" id="sketch-gewaehlt"><h3 class="zeichen-abschnitt">Gewählt</h3><p class="zeichen-nichts" id="sketch-nichts">${NICHTS_GEWAEHLT}</p>
+<div class="align-row" id="sketch-room-fields" hidden><label><span class="feld-name">Name</span><input id="sketch-name" maxlength="60"></label><label title="Größe des Raumnamens auf dem Plan – „automatisch“ richtet sich nach der Raumgröße"><span class="feld-name">Schrift</span><select id="sketch-room-size"><option value="">automatisch</option>${ROOM_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label><span class="feld-name">Breite</span><input id="sketch-w" inputmode="decimal" size="5"> m</label><label><span class="feld-name">Tiefe</span><input id="sketch-h" inputmode="decimal" size="5"> m</label><label id="sketch-fire-row"><input type="checkbox" id="sketch-fire"> Brandraum</label><button id="sketch-room-delete" class="danger">Raum löschen</button></div>
+<div class="align-row" id="sketch-wall-fields" hidden><label><span class="feld-name">Wandlänge</span><input id="sketch-wl" inputmode="decimal" size="5"> m</label><span class="tiny" id="sketch-wall-angle"></span><button id="sketch-wall-delete" class="danger">Wand löschen</button></div>
+<div class="align-row" id="sketch-opening-fields" hidden><label><span class="feld-name" id="sketch-ow-label">Breite</span><input id="sketch-ow" inputmode="decimal" size="5"> m</label><button id="sketch-door-flip">Aufschlag wechseln</button><button id="sketch-opening-delete" class="danger">Löschen</button></div>
+<div class="align-row" id="sketch-text-fields" hidden><label><span class="feld-name">Text</span><input id="sketch-text" maxlength="80"></label><label><span class="feld-name">Größe</span><select id="sketch-text-size">${TEXT_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button id="sketch-text-delete" class="danger">Text löschen</button></div>
+${objektZeile('sketch')}<datalist id="objekt-namen"></datalist></div>
+<div class="zeichen-fuss"><label class="sketch-switch" title="Testfunktion: Räume aus Liste, „nicht maßstäblich“, Brandraum und Raum an der Probe. Aus = Skizze wie bisher."><input type="checkbox" id="sketch-quick"> Schnellskizze (Test)</label></div></div>`);
 const metersIn=(id:string)=>Number(input(id).value.replace(/\s/g,'').replace(',','.'))*100;
 /** Vorschau der Arbeitskopie im Planbild (ohne Projektänderung). */
 function previewSketch(){if(!sketching||sketching.ziel==='nachzeichnung')return;image.setAttribute('href','data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sketchSVG(sketching.s)));}
@@ -124,7 +133,7 @@ function namenslisteFuellen(){const p=wirt.project,projekt:string[]=[];
   const liste=objektnamenVorschlaege(projekt),stand=liste.join('\n');if(stand===namenStand)return;namenStand=stand;
   $('objekt-namen').replaceChildren(...liste.map(v=>{const o=document.createElement('option');o.value=v;return o;}));}
 function renderSketch(){
-  const on=!!sketching&&!!wirt.project,nach=on&&sketching!.ziel==='nachzeichnung';$('sketch-actions').hidden=!on||nach;$('trace-actions').hidden=!nach;$('stage').classList.toggle('sketching',on&&!(nach&&sketching!.pruefen));if(!on){sketchLayer.replaceChildren();return;}
+  const on=!!sketching&&!!wirt.project,nach=on&&sketching!.ziel==='nachzeichnung';$('sketch-actions').hidden=$('sketch-spalte').hidden=!on||nach;$('trace-actions').hidden=$('trace-spalte').hidden=!nach;$('stage').classList.toggle('sketching',on&&!(nach&&sketching!.pruefen));if(!on){sketchLayer.replaceChildren();return;}
   if(nach){renderTrace();return;}
   const sk=sketching!,s=sk.s,k=wirt.camera.width/Math.max(1,svg.clientWidth);
   let g='';for(let x=0;x<=s.width;x+=100)g+=`M${x} 0V${s.height}`;for(let y=0;y<=s.height;y+=100)g+=`M0 ${y}H${s.width}`;
@@ -145,7 +154,9 @@ function renderSketch(){
   document.querySelectorAll<HTMLButtonElement>('[data-sketch-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sketchTool===sk.tool)));
   $('sketch-hint').textContent=HINTS[sk.tool];
   const objZeile=objektFelder('sketch',obj,!!(room||wall||op||text));
-  $('sketch-room-fields').hidden=!room;$('sketch-wall-fields').hidden=!wall;$('sketch-opening-fields').hidden=!op;$('sketch-text-fields').hidden=!text;$('sketch-canvas-fields').hidden=!!(room||wall||op||text||objZeile);
+  // Im Board (schmale Bildschirme) wie bis 2.10: eine Zeile – Felder des Gewählten statt Zeichenfläche. In der Spalte steht beides untereinander.
+  $('sketch-room-fields').hidden=!room;$('sketch-wall-fields').hidden=!wall;$('sketch-opening-fields').hidden=!op;$('sketch-text-fields').hidden=!text;$('sketch-canvas-fields').hidden=imBoard()&&!!(room||wall||op||text||objZeile);
+  $('sketch-nichts').hidden=!!(room||wall||op||text||objZeile);
   const set=(id:string,v:string)=>{if(document.activeElement!==input(id))input(id).value=v;};
   if(room){set('sketch-name',room.name);set('sketch-w',meters(room.w));set('sketch-h',meters(room.h));$<HTMLSelectElement>('sketch-room-size').value=room.fs?String(room.fs):'';}
   if(wall){set('sketch-wl',meters(wallLength(wall)));const a=((Math.atan2(wall.y2-wall.y1,wall.x2-wall.x1)*180/Math.PI)%180+180)%180;$('sketch-wall-angle').textContent=`Richtung ${a.toLocaleString('de-DE',{maximumFractionDigits:1})}°`;}
@@ -158,15 +169,16 @@ function renderSketch(){
   input('sketch-schematic').checked=!!s.schematic;if(room)input('sketch-fire').checked=!!room.fire;
   $('mode-hint').textContent='Skizze';
 }
-function startSketch(){if(!wirt.project?.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;sketching={ziel:'skizze',ansicht:'beides',pruefen:false,s:extendSketch(wirt.project.plan.sketch),tool:wirt.project.plan.sketch.rooms.length||wirt.project.plan.sketch.walls.length||wirt.project.plan.sketch.objects?.length?'select':'room',sel:null,drag:null,draft:null,draftWall:null};wirt.cropping=true;wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='sketch';const sk0=wirt.project.plan.sketch,leer=!sk0.rooms.length&&!sk0.walls.length&&!sk0.texts.length&&!sk0.objects?.length;$('sketch-list-panel').hidden=!(leer&&quickSketchOn());render();renderSketch();fitBelow('sketch-actions');renderSketch();if(!$('sketch-list-panel').hidden)focusField('sketch-list');}
+function startSketch(){if(!wirt.project?.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;sketching={ziel:'skizze',ansicht:'beides',pruefen:false,s:extendSketch(wirt.project.plan.sketch),tool:wirt.project.plan.sketch.rooms.length||wirt.project.plan.sketch.walls.length||wirt.project.plan.sketch.objects?.length?'select':'room',sel:null,drag:null,draft:null,draftWall:null};wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='sketch';const sk0=wirt.project.plan.sketch,leer=!sk0.rooms.length&&!sk0.walls.length&&!sk0.texts.length&&!sk0.objects?.length;$('sketch-list-panel').hidden=!(leer&&quickSketchOn());render();renderSketch();leisteMessen();fitBelow('sketch-actions',!imBoard());renderSketch();if(!$('sketch-list-panel').hidden)focusField('sketch-list');}
 function endSketch(){if(!sketching)return;
   // Zeichenfläche auf den Inhalt zuschneiden (1 m Rand); Proben und Flächen wandern mit – ein Rückgängig-Schritt, nur wenn sich etwas ändert.
   const {sketch,dx,dy}=trimSketch(sketching.s);if(wirt.project?.plan.sketch&&(dx||dy||sketch.width!==wirt.project.plan.width||sketch.height!==wirt.project.plan.height))mutate(p=>{p.plan=sketchPlan(sketch,p.plan);for(const m of p.markers){m.x-=dx;m.y-=dy;m.lx-=dx;m.ly-=dy;}for(const a of p.areas||[])a.points=a.points.map(q=>({x:q.x-dx,y:q.y-dy}));});
-  sketching=null;wirt.cropping=false;$('sketch-list-panel').hidden=true;setMode('navigate');renderSketch();render();fit();}
+  sketching=null;wirt.cropping=false;$('sketch-list-panel').hidden=true;setMode('navigate');renderSketch();spalte('ende');render();fit();}
 $('sketch-done').onclick=()=>{const s=sketching?.s,n=s?s.rooms.length+s.walls.length+(s.objects?.length||0):0;endSketch();toast(n?'Skizze fertig. Jetzt Proben setzen (P). „Skizze“ links bearbeitet sie weiter.':'Die Skizze ist noch leer. „Skizze“ links öffnet sie wieder.');};
 document.querySelectorAll<HTMLButtonElement>('[data-sketch-tool]').forEach(b=>b.onclick=()=>{if(!sketching)return;sketching.tool=b.dataset.sketchTool as SketchTool;if(sketching.tool==='object'&&sketching.sel?.type!=='object')sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftObject=null;renderSketch();});
 const sketchTry=(fn:()=>void,also?:(p:Project)=>void)=>{try{fn();previewSketch();commitSketch(also);}catch(e){neuLaden();previewSketch();renderSketch();toast(e instanceof Error?e.message:String(e),true);}};
-const focusField=(id:string)=>setTimeout(()=>{input(id).focus();input(id).select();},0);
+/** Fokus in ein Feld der Spalte – ist sie zu, klappt sie dafür auf (ab 2.11.0: nie ein gebrauchtes Feld hinter zugeklappter Spalte). */
+const focusField=(id:string)=>{spalte('auf');setTimeout(()=>{input(id).focus();input(id).select();},0);};
 input('sketch-name').onchange=()=>{const r=selRoom(),v=input('sketch-name').value.replace(/\s+/g,' ').trim().slice(0,60);if(r&&v&&v!==r.name){const old=r.name,id=r.id;sketchTry(()=>{r.name=v;},p=>{for(const m of p.markers)if(m.raumSkizze===id&&m.raum===old)m.raum=v;});}else renderSketch();};   // nur Proben, deren Raum aus diesem Skizzenraum stammt – LabelKit und Handeingaben bleiben
 const roomSize=()=>{const r=selRoom();if(r)sketchTry(()=>resizeRoom(sketching!.s,r.id,metersIn('sketch-w'),metersIn('sketch-h')));};
 input('sketch-w').onchange=roomSize;input('sketch-h').onchange=roomSize;
@@ -195,11 +207,11 @@ input('sketch-cw').onchange=canvasSize;input('sketch-ch').onchange=canvasSize;
 input('sketch-quick').onchange=()=>{setQuickSketch(input('sketch-quick').checked);renderSketch();};
 input('sketch-schematic').onchange=()=>{const on=input('sketch-schematic').checked;if(sketching)sketchTry(()=>{if(on)sketching!.s.schematic=true;else delete sketching!.s.schematic;});};
 input('sketch-fire').onchange=()=>{const r=selRoom(),on=input('sketch-fire').checked;if(r)sketchTry(()=>{if(on)r.fire=true;else delete r.fire;});};
-$('sketch-list-open').onclick=()=>{const panel=$('sketch-list-panel');panel.hidden=!panel.hidden;renderSketch();if(!panel.hidden)focusField('sketch-list');};
+$('sketch-list-open').onclick=()=>{const panel=$('sketch-list-panel');panel.hidden=!panel.hidden;renderSketch();if(!panel.hidden)focusField('sketch-list');};   // focusField klappt die Spalte auf
 $('sketch-list-cancel').onclick=()=>{$('sketch-list-panel').hidden=true;renderSketch();};
 $('sketch-list-make').onclick=()=>{const sk=sketching;if(!sk)return;const list=parseRoomList($<HTMLTextAreaElement>('sketch-list').value);let made=0;
   sketchTry(()=>{made=roomsFromList(sk.s,list).length;sk.sel=null;sk.tool='select';sk.draft=null;sk.draftWall=null;});
-  if(!made)return;$<HTMLTextAreaElement>('sketch-list').value='';$('sketch-list-panel').hidden=true;renderSketch();fitBelow('sketch-actions');renderSketch();
+  if(!made)return;$<HTMLTextAreaElement>('sketch-list').value='';$('sketch-list-panel').hidden=true;renderSketch();fitBelow('sketch-actions',!imBoard());renderSketch();
   toast(`${made} ${made===1?'Raum':'Räume'} angelegt. Jetzt ziehen und anordnen – Räume rasten aneinander ein.`);};
 svg.addEventListener('pointerdown',e=>{
   if(!sketching||!wirt.project||e.button>0)return;e.preventDefault();e.stopPropagation();
@@ -241,7 +253,8 @@ svg.addEventListener('pointermove',e=>{
   previewSketch();renderSketch();
 },{capture:true});
 const sketchDrop=(e:PointerEvent)=>{
-  const sk=sketching;if(!sk?.drag||sk.drag.id!==e.pointerId)return;const d=sk.drag;sk.drag=null;
+  const sk=sketching;if(!sk?.drag||sk.drag.id!==e.pointerId)return;const d=sk.drag;skizzeDrop(sk,d);doppeltipp(e,d);};
+function skizzeDrop(sk:Arbeit,d:Zug){sk.drag=null;
   if(sk.ziel==='nachzeichnung'){traceDrop(sk,d);return;}
   if(d.kind==='draw'){
     if(sk.tool==='wall'){const w=sk.draftWall;sk.draftWall=null;if(w&&d.moved){sketchTry(()=>{addWall(sk.s,w);sk.sel={type:'wall',id:w.id};});}else renderSketch();return;}
@@ -249,7 +262,7 @@ const sketchDrop=(e:PointerEvent)=>{
     const r=sk.draft;sk.draft=null;
     if(r&&d.moved){sketchTry(()=>{addRoom(sk.s,r);sk.sel={type:'room',id:r.id};sk.tool='select';});focusField('sketch-name');}else renderSketch();return;}
   if((d.kind==='move'||d.kind==='resize')&&d.moved)sketchTry(()=>{});else renderSketch();
-};
+}
 svg.addEventListener('pointerup',sketchDrop,{capture:true});svg.addEventListener('pointercancel',e=>{if(sketching?.drag?.id===e.pointerId){sketching.drag=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.draftObject=null;neuLaden();previewSketch();renderSketch();}},{capture:true});
 window.addEventListener('keydown',e=>{
   if(!sketching||e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t instanceof Element&&t.closest('input,textarea,select'))return;
@@ -262,14 +275,17 @@ window.addEventListener('keydown',e=>{
    Räume über dem geladenen Plan: Rechteck aufziehen, benennen, Brandraum. Plan darunter, Nachzeichnung halb durchsichtig in PlanKit-Blau,
    Anzeige umschaltbar. Keine Maße, keine Flächen, kein Raster – Kanten rasten an Nachbarräumen ein (12 px am Bildschirm).
    Am Ende der Prüfschritt: Plan in voller Stärke, Nachzeichnung als Umriss; „Ja, geprüft“ schreibt Datum und Kürzel in die Datei. */
-$('stage').insertAdjacentHTML('beforeend',`<div id="trace-actions" hidden><div class="align-row"><span class="sketch-tools" id="trace-tools" role="group" aria-label="Werkzeug"><button data-trace-tool="room" aria-pressed="true">▭ Raum</button><button data-trace-tool="wall" aria-pressed="false">╱ Wand</button><button data-trace-tool="door" aria-pressed="false">◠ Tür</button><button data-trace-tool="window" aria-pressed="false">▭▭ Fenster</button><button data-trace-tool="object" aria-pressed="false">◫ Objekt</button><button data-trace-tool="select" aria-pressed="false">↖ Auswählen</button></span><span class="sketch-tools" role="group" aria-label="Anzeige"><button data-trace-view="beides" aria-pressed="true">Plan + Nachzeichnung</button><button data-trace-view="plan" aria-pressed="false">nur Plan</button><button data-trace-view="zeichnung" aria-pressed="false">nur Nachzeichnung</button></span><button id="trace-done" class="primary">Fertig – jetzt prüfen →</button></div>
-<p id="trace-hint" class="tiny"></p>
-<div class="align-row" id="trace-room-fields" hidden><label>Name<input id="trace-name" maxlength="60"></label><label><input type="checkbox" id="trace-fire"> Brandraum</label><button id="trace-join" title="Dieses Rechteck ist ein Teil eines anderen Raums (z. B. L-förmiger Raum) – danach den anderen Raum antippen">gehört zu Raum …</button><button id="trace-unjoin" hidden title="Dieses Rechteck wird wieder ein eigener Raum">Verbindung lösen</button><button id="trace-room-delete" class="danger">Raum löschen</button></div>
-<div class="align-row" id="trace-item-fields" hidden><span id="trace-item-name"></span><button id="trace-item-delete" class="danger">Löschen</button></div>
-${objektZeile('trace')}
+const TRACE_TOOLS:[SketchTool,string,string][]=[['room','▭','Raum'],['wall','╱','Wand'],['door','◠','Tür'],['window','▭▭','Fenster'],['object','◫','Objekt'],['select','↖','Auswählen']];
+$('stage').insertAdjacentHTML('beforeend',`<div id="trace-actions" class="zeichen-leiste" hidden><div class="align-row zeichen-werkzeuge"><span class="sketch-tools" id="trace-tools" role="group" aria-label="Werkzeug">${TRACE_TOOLS.map(([t,z,n])=>wzKnopf('data-trace-tool',t,z,n,t==='room')).join('')}</span><button id="trace-done" class="primary">Fertig – jetzt prüfen →</button><span id="trace-pruef-titel" class="zeichen-pruef-titel" hidden>Prüfen – rechts bestätigen</span></div></div>
+<div id="trace-spalte" class="zeichen-spalte" hidden><p id="trace-hint" class="tiny"></p>
+<div class="align-row" id="trace-ansicht"><span class="sketch-tools" role="group" aria-label="Anzeige"><button data-trace-view="beides" aria-pressed="true">Plan + Nachzeichnung</button><button data-trace-view="plan" aria-pressed="false">nur Plan</button><button data-trace-view="zeichnung" aria-pressed="false">nur Nachzeichnung</button></span></div>
 <div class="align-row" id="trace-rest"><span class="tiny" id="trace-count"></span><button id="trace-clear" class="danger" hidden>Nachzeichnung löschen …</button></div>
+<div class="zeichen-gewaehlt" id="trace-gewaehlt"><h3 class="zeichen-abschnitt">Gewählt</h3><p class="zeichen-nichts" id="trace-nichts">${NICHTS_GEWAEHLT}</p>
+<div class="align-row" id="trace-room-fields" hidden><label><span class="feld-name">Name</span><input id="trace-name" maxlength="60"></label><label><input type="checkbox" id="trace-fire"> Brandraum</label><button id="trace-join" title="Dieses Rechteck ist ein Teil eines anderen Raums (z. B. L-förmiger Raum) – danach den anderen Raum antippen">gehört zu Raum …</button><button id="trace-unjoin" hidden title="Dieses Rechteck wird wieder ein eigener Raum">Verbindung lösen</button><button id="trace-room-delete" class="danger">Raum löschen</button></div>
+<div class="align-row" id="trace-item-fields" hidden><span id="trace-item-name"></span><button id="trace-item-delete" class="danger">Löschen</button></div>
+${objektZeile('trace')}</div>
 <div id="trace-check" hidden><p><b>Stimmen Wände und Räume mit dem Plan überein?</b> Schau in Ruhe hin – verschieben und zoomen geht, ändern erst wieder mit „Noch ändern“.</p>
-<div class="align-row"><span id="trace-wer"></span><button id="trace-wer-aendern">ändern</button><label id="trace-wer-feld" hidden>Wer prüft? Dein Kürzel<input id="trace-kuerzel" maxlength="40" size="8" list="trace-kuerzel-liste" autocomplete="off"></label><datalist id="trace-kuerzel-liste"></datalist></div>
+<div class="align-row"><span id="trace-wer"></span><button id="trace-wer-aendern">ändern</button><label id="trace-wer-feld" hidden><span class="feld-name">Wer prüft? Dein Kürzel</span><input id="trace-kuerzel" maxlength="40" size="8" list="trace-kuerzel-liste" autocomplete="off"></label><datalist id="trace-kuerzel-liste"></datalist></div>
 <div class="align-row"><button id="trace-ok" class="primary">Ja, geprüft ✓</button><button id="trace-change">Noch ändern</button><button id="trace-later">Später prüfen</button></div></div></div>
 <div id="trace-proben" hidden role="region" aria-label="Proben und nachgezeichnete Räume"><div id="trace-angebot"><p><b id="trace-angebot-titel"></b></p><ul id="trace-angebot-liste"></ul><div class="align-row"><button id="trace-uebernehmen" class="primary">Übernehmen</button><button id="trace-nicht-jetzt">Nicht jetzt</button></div></div>
 <div id="trace-abweichung"><p><b>Bitte nachsehen:</b> Hier steht an der Probe ein anderer Raum, als der Punkt liegt. PlanKit ändert daran nichts – ein Klick zeigt die Probe im Plan.</p><ul id="trace-abweichung-liste"></ul></div><p id="trace-proben-leer" hidden>Nichts nachzusehen: Keine Probe ohne Raum liegt in einem nachgezeichneten Raum, und keine Raumangabe weicht ab.</p><div class="align-row"><button id="trace-proben-zu">Schließen</button></div></div>`);
@@ -299,7 +315,9 @@ function renderTrace(){
   document.querySelectorAll<HTMLButtonElement>('[data-trace-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.traceTool===sk.tool)));
   document.querySelectorAll<HTMLButtonElement>('[data-trace-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.traceView===sk.ansicht)));
   const ding=wall||op,objZeile=objektFelder('trace',obj,!!(room||ding));
-  $('trace-tools').hidden=pr;$('trace-done').hidden=pr;$('trace-hint').hidden=pr;$('trace-check').hidden=!pr;$('trace-room-fields').hidden=!room;$('trace-item-fields').hidden=!ding;$('trace-rest').hidden=pr||!!room||!!ding||objZeile;   // eine Zeile: Raumfelder, Wand/Tür/Fenster oder Zähler – die Leiste bleibt gleich hoch und verdeckt den Plan nicht nachträglich
+  // Im Board (schmale Bildschirme) wie bis 2.10 eine Zeile: Raumfelder, Wand/Tür/Fenster oder Zähler. In der Spalte stehen Zähler und Gewähltes untereinander.
+  const board=imBoard();$('trace-tools').hidden=pr;$('trace-done').hidden=pr;$('trace-pruef-titel').hidden=!pr||board;$('trace-hint').hidden=pr;$('trace-check').hidden=!pr;$('trace-room-fields').hidden=!room;$('trace-item-fields').hidden=!ding;
+  $('trace-rest').hidden=pr||(board&&(!!room||!!ding||objZeile));$('trace-gewaehlt').hidden=pr;$('trace-nichts').hidden=!!(room||ding||objZeile);
   const werkzeug=sk.tool==='text'?'select':sk.tool;
   $('trace-hint').textContent=sk.joining?'Tipp jetzt den Raum an, zu dem dieses Rechteck gehört (er muss es berühren) – Esc bricht ab.'
     :room&&sk.tool==='room'?'Gib dem Raum seinen Namen aus dem Plan (z. B. „Küche“) – oder zieh gleich den nächsten Raum auf.':TRACE_HINTS[werkzeug as keyof typeof TRACE_HINTS];
@@ -308,7 +326,7 @@ function renderTrace(){
   if(ding)$('trace-item-name').textContent=wall?'Wand gewählt':op!.kind==='door'?'Tür gewählt':'Fenster gewählt';
   const n=rooms.filter(r=>!r.joins).length,tueren=s.openings.filter(o=>o.kind==='door').length,fenster=s.openings.length-tueren,nObj=s.objects?.length||0;
   $('trace-count').textContent=traceLeer(s)?'Noch nichts nachgezeichnet.':[...(n?[`${n} ${n===1?'Raum':'Räume'}`]:[]),...(s.walls.length?[`${s.walls.length} ${s.walls.length===1?'Wand':'Wände'}`]:[]),...(tueren?[`${tueren} ${tueren===1?'Tür':'Türen'}`]:[]),...(fenster?[`${fenster} Fenster`]:[]),...(nObj?[`${nObj} ${nObj===1?'Objekt':'Objekte'}`]:[])].join(' · ')+' nachgezeichnet';
-  $('trace-clear').hidden=traceLeer(s)||!!room||!!ding||objZeile;
+  $('trace-clear').hidden=traceLeer(s)||(board&&(!!room||!!ding||objZeile));
   if(pr){const by=kuerzelLesen(),frage=werOffen||!by;$('trace-wer').textContent=frage?'':`Geprüft von: ${by}`;$('trace-wer').hidden=frage;$('trace-wer-aendern').hidden=frage;$('trace-wer-feld').hidden=!frage;
     $('trace-kuerzel-liste').replaceChildren(...wirt.kuerzel().map(x=>{const o=document.createElement('option');o.value=x;return o;}));}
   $('mode-hint').textContent=pr?'Nachzeichnung prüfen':'Nachzeichnen';
@@ -378,8 +396,8 @@ function traceDrop(sk:Arbeit,d:Zug){
 }
 function startTrace(){const p=wirt.project;if(!p||p.plan.sketch||wirt.busy||wirt.cropping||!requireFinished())return;
   sketching={ziel:'nachzeichnung',ansicht:'beides',pruefen:false,s:traceAlsSkizze(p.plan),tool:'room',sel:null,drag:null,draft:null,draftWall:null,joining:false,draftOpening:null};werOffen=false;abgleich=null;renderAbgleich();
-  wirt.cropping=true;wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='trace';render();renderSketch();fitBelow('trace-actions');renderSketch();}
-function endTrace(){if(!sketching)return;sketching=null;image.style.visibility='';wirt.cropping=false;setMode('navigate');renderSketch();render();fit();}
+  wirt.cropping=true;letzterTipp=null;platz();spalte('start');wirt.clearSelection();$('toast').hidden=true;setMode('navigate');$('stage').dataset.mode='trace';render();renderSketch();leisteMessen();fitBelow('trace-actions',!imBoard());renderSketch();}
+function endTrace(){if(!sketching)return;sketching=null;image.style.visibility='';wirt.cropping=false;setMode('navigate');renderSketch();spalte('ende');render();fit();}
 document.querySelectorAll<HTMLButtonElement>('[data-trace-tool]').forEach(b=>b.onclick=()=>{if(!sketching||sketching.pruefen)return;sketching.tool=b.dataset.traceTool as SketchTool;if(sketching.tool==='object'&&sketching.sel?.type!=='object')sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.draftObject=null;sketching.joining=false;renderSketch();});
 document.querySelectorAll<HTMLButtonElement>('[data-trace-view]').forEach(b=>b.onclick=()=>{if(!sketching)return;sketching.ansicht=b.dataset.traceView as Ansicht;renderSketch();});
 input('trace-name').onchange=()=>{const sk=sketching,r=selRoom();if(!sk||!r)return;const m=mainRoom(sk.s,r),v=input('trace-name').value.replace(/\s+/g,' ').trim().slice(0,60);
@@ -396,8 +414,8 @@ $('trace-clear').onclick=()=>{const mitObjekten=!!sketching?.s.objects?.length; 
 $('trace-done').onclick=()=>{const sk=sketching;if(!sk||sk.ziel!=='nachzeichnung')return;
   if(traceLeer(sk.s)){endTrace();toast('Noch nichts nachgezeichnet. „Räume nachzeichnen“ in Schritt ① öffnet es wieder.');return;}
   if(nichtsZuPruefen(sk.s)){endTrace();toast('Objekte gespeichert. Ohne Räume und Wände gibt es nichts zu prüfen. „Räume nachzeichnen“ in Schritt ① öffnet es wieder.');return;}
-  sk.pruefen=true;sk.sel=null;sk.draft=null;sk.draftWall=null;sk.draftOpening=null;sk.joining=false;sk.ansicht='beides';werOffen=false;renderSketch();fitBelow('trace-actions');renderSketch();if(!kuerzelLesen())focusField('trace-kuerzel');};
-$('trace-change').onclick=()=>{if(!sketching)return;sketching.pruefen=false;renderSketch();};
+  sk.pruefen=true;sk.sel=null;sk.draft=null;sk.draftWall=null;sk.draftOpening=null;sk.joining=false;sk.ansicht='beides';werOffen=false;spalte('auf');renderSketch();leisteMessen();fitBelow('trace-actions',!imBoard());renderSketch();if(!kuerzelLesen())focusField('trace-kuerzel');};   // Prüfen braucht die Spalte (Kürzel, „Ja, geprüft“)
+$('trace-change').onclick=()=>{if(!sketching)return;sketching.pruefen=false;renderSketch();leisteMessen();};
 $('trace-later').onclick=()=>{const offen=!wirt.project?.plan.trace?.checked;endTrace();if(abgleichOeffnen())return;toast(offen?'Nachzeichnung gespeichert – noch nicht geprüft. „Räume nachzeichnen“ in Schritt ① öffnet sie wieder.':'Nachzeichnung unverändert – sie ist geprüft.');};
 $('trace-wer-aendern').onclick=()=>{werOffen=true;input('trace-kuerzel').value=kuerzelLesen();renderSketch();focusField('trace-kuerzel');};
 input('trace-kuerzel').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('trace-ok').click();}};
@@ -405,6 +423,35 @@ $('trace-ok').onclick=()=>{const sk=sketching,t=wirt.project?.plan.trace;if(!sk?
   let by=kuerzelLesen();
   if(werOffen||!by){by=input('trace-kuerzel').value.replace(/\s+/g,' ').trim().slice(0,40);if(!by){werOffen=true;renderSketch();focusField('trace-kuerzel');toast('Bitte dein Kürzel eintragen – es steht mit dem Datum an der Nachzeichnung.',true);return;}kuerzelMerken(by);werOffen=false;}
   const datum=heute();mutate(p=>{if(p.plan.trace)setChecked(p.plan.trace,datum,by);});endTrace();if(abgleichOeffnen())return;toast(`Nachzeichnung geprüft (${by}, ${datumDE(datum)}).`);};
+/* ---------- Andocken (ab 2.11.0) ----------
+   Oben nur die Werkzeugzeile; Hinweis, Gewähltes, Zeichenfläche/Anzeige, Zähler und Prüfschritt stehen rechts in der Spalte (#pk-sz, statt Schritt ①).
+   Schmale Bildschirme (≤ 700 px): die Spalten hängen wie bis 2.10 im Board unter der Werkzeugzeile – die Spalte rechts wird dort nicht umgeschaltet. */
+const SCHMAL='(max-width:700px)',schmal=()=>matchMedia(SCHMAL).matches;
+/** Liegen die Spalten im Board (schmaler Bildschirm) statt rechts? */
+function imBoard(){return $('sketch-spalte').parentElement===$('sketch-actions');}
+/** Spalten an ihren Platz bringen (rechts, sobald es #pk-sz gibt; schmal im Board). Die Werkzeugzeilen rücken ans Ende der Karte,
+ *  damit Tab von der Werkzeugzeile direkt in die Spalte geht. Nur umhängen, was nicht schon dort steht (Umhängen nimmt den Fokus). */
+function platz(){
+  const rechts=schmal()?null:document.getElementById('pk-sz'),stage=$('stage'),sl=$('sketch-actions'),tl=$('trace-actions');
+  if(tl.parentElement!==stage||stage.lastElementChild!==tl||tl.previousElementSibling!==sl)stage.append(sl,tl);
+  for(const [l,sp] of [[sl,$('sketch-spalte')],[tl,$('trace-spalte')]] as const){const ziel=rechts||l;if(sp.parentElement!==ziel)ziel.append(sp);l.classList.toggle('angedockt',!!rechts);}
+}
+/** Werkzeugzeile immer eine Zeile: passt sie nicht, zeigen die Werkzeuge nur ihr Zeichen (Name bleibt als title/aria-label). */
+function leisteMessen(){for(const l of [$('sketch-actions'),$('trace-actions')]){if(l.hidden)continue;const row=l.querySelector<HTMLElement>('.zeichen-werkzeuge')!;
+  l.classList.remove('kompakt');if(row.scrollWidth>row.clientWidth+1)l.classList.add('kompakt');}}
+new ResizeObserver(()=>{if(sketching)leisteMessen();}).observe($('stage'));
+/** Spalte rechts: beim Start auf (vorheriger Zustand gemerkt), am Ende zurück; „auf“, wenn ein Feld dort gebraucht wird. Im Board nichts. */
+const spalte=(was:'start'|'ende'|'auf')=>{if(was==='ende'||!imBoard())wirt.spalte(was);};
+matchMedia(SCHMAL).addEventListener('change',()=>{if(!sketching)return;const vorher=imBoard();platz();if(imBoard()===vorher)return;
+  if(imBoard())wirt.spalte('ende');else wirt.spalte('start');render();renderSketch();leisteMessen();});
+/** Doppeltipp (ab 2.11.0) auf Raum, Text oder Objekt: Spalte auf, Fokus ins Namensfeld. Zwei Tipps ohne Ziehen auf dasselbe, kurz nacheinander. */
+let letzterTipp:{t:number;x:number;y:number;id:string}|null=null;
+function doppeltipp(e:PointerEvent,d:Zug){const sk=sketching,sel=sk?.sel;
+  if(!sk||d.moved||d.kind==='pan'||!sel||!['room','text','object'].includes(sel.type)||sk.pruefen){letzterTipp=null;return;}
+  const jetzt=performance.now(),vorher=letzterTipp;letzterTipp={t:jetzt,x:e.clientX,y:e.clientY,id:sel.id};
+  if(!vorher||vorher.id!==sel.id||jetzt-vorher.t>450||Math.hypot(e.clientX-vorher.x,e.clientY-vorher.y)>16)return;
+  letzterTipp=null;const z=sk.ziel==='skizze'?'sketch':'trace';
+  focusField(sel.type==='room'?`${z}-name`:sel.type==='text'?'sketch-text':`${z}-obj-name`);}
 /* ---------- Objekte (ab 2.10.0) ----------
    Aufziehen wie ein Raum, Form „Rechteck“ oder „Rund“ (fast quadratisch → Kreis), Name, verschieben, Größe nur am Griff unten rechts, duplizieren,
    löschen – je Aktion ein Rückgängig-Schritt. Objekte rasten an Raumkanten und Wänden ein, aber nichts rastet an Objekten (sie stehen in keiner
@@ -472,5 +519,5 @@ function neuLaden(){const p=wirt.project?.plan;if(!sketching||!p)return false;
   if(sketching.ziel==='nachzeichnung'){if(p.sketch)return false;sketching.s=traceAlsSkizze(p);return true;}
   if(!p.sketch)return false;sketching.s=extendSketch(p.sketch);return true;}
 function resyncSketch(){if(!sketching)return;if(neuLaden()){sketching.sel=null;sketching.draft=null;sketching.draftWall=null;sketching.draftOpening=null;sketching.draftObject=null;sketching.joining=false;if(sketching.ziel==='nachzeichnung'&&sketching.pruefen&&nichtsZuPruefen(wirt.project?.plan.trace))sketching.pruefen=false;renderSketch();}else if(sketching.ziel==='nachzeichnung')endTrace();else endSketch();}
-return {get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||nichtsZuPruefen(p.plan.trace))return;abgleichOeffnen(true);}};
+return {get aktiv(){return !!sketching;},get zieht(){return !!sketching?.drag;},get angedockt(){return sketching&&!imBoard()?sketching.ziel:'';},start:startSketch,nachzeichnen:startTrace,render:renderSketch,resync:resyncSketch,nachRender:renderAbgleich,vergleich(){const p=wirt.project;if(!p||sketching||wirt.busy||wirt.cropping||nichtsZuPruefen(p.plan.trace))return;abgleichOeffnen(true);}};
 }

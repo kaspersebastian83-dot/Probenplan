@@ -70,3 +70,10 @@ export async function probenlisteSpeichern(page){await schritt(page,2);await pag
 export async function markierungId(page,id){await zeile(page,'');await page.locator(`.pl-row[data-pid="${id}"]`).click();await offenFilter(page);}
 /** Filter der Probenliste zurück auf „Offen“ (Standard), damit [data-plabel] die offenen Proben findet. */
 async function offenFilter(page){const f=page.locator('#filter-offen');if(await f.isVisible()&&await f.getAttribute('aria-pressed')!=='true')await f.click();}
+/** 2.11.0: Zeichnen angedockt – „die Leiste bleibt eine Zeile“ (12.6) gilt für die Werkzeugzeile oben; das Gewählte steht in der Spalte rechts.
+ *  Gibt zurück, ob die Werkzeugzeile einzeilig ist und der Feldblock neben (nicht über) der Zeichenfläche liegt. */
+export async function angedockt(page,ziel,block){
+ return page.evaluate(([ziel,block])=>{const l=document.getElementById(ziel==='trace'?'trace-actions':'sketch-actions'),d=document.getElementById('drawing').getBoundingClientRect(),b=document.querySelector(block);
+  const tops=[...l.querySelectorAll('button')].filter(x=>x.offsetParent).map(x=>Math.round(x.getBoundingClientRect().top)),r=b?.getBoundingClientRect();
+  return {einzeilig:tops.length>0&&Math.max(...tops)-Math.min(...tops)<12,neben:!!b?.offsetParent&&!!r&&(r.left>=d.right-1||r.right<=d.left+1||r.top>=d.bottom-1)};},[ziel,block]);
+}

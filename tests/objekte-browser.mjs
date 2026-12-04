@@ -46,8 +46,7 @@ for(const engine of engines){
    const p=await savedProject(page),o=p.plan.sketch.objects[0];
    assert.deepEqual({name:o.name,x:o.x,y:o.y,w:o.w,h:o.h,round:o.round},{name:'Notstromaggregat 1',x:200,y:700,w:300,h:150,round:undefined});assert.equal(p.version,9);
    assert.deepEqual(Object.keys(o).sort(),['h','id','name','w','x','y'],'keine Maße, keine Art');
-   const zeile=id=>page.locator(id).evaluate(e=>{const t=[...e.children].filter(c=>c.offsetParent).map(c=>c.getBoundingClientRect());return Math.max(...t.map(r=>r.top))-Math.min(...t.map(r=>r.top));});
-   assert.ok(await zeile('#sketch-obj-fields')<12,'„Objekt gewählt“ ist eine Zeile');
+   assert.deepEqual(await pk.angedockt(page,'sketch','#sketch-obj-fields'),{einzeilig:true,neben:true},'Werkzeugzeile eine Zeile, „Objekt gewählt“ in der Spalte (2.11.0)');
    assert.doesNotMatch(await page.locator('#sketch-obj-fields').textContent(),/\bm\b|m²|Breite|Tiefe/,'keine Maße am Objekt');
   });
   await check(`${engine}: Skizze – Rund: fast quadratisch rastet auf Kreis, gestreckt bleibt Oval; die zuletzt gewählte Form gilt fürs nächste Objekt`,async()=>{
@@ -146,7 +145,7 @@ for(const engine of engines){
    const p=await savedProject(page),o=p.plan.trace.objects[0];assert.equal(o.name,'Schaltschrank 1');assert.equal(p.version,9);assert.equal(p.plan.data,bild);
    assert.equal(p.plan.trace.checked?.by,'Ka','Objekt anlegen nimmt „geprüft“ nicht weg');assert.equal(o.round,undefined);
    assert.ok(await page.locator('#sketch-overlay [data-trace-object]').count()>=1);
-   assert.ok(await page.locator('#trace-obj-fields').evaluate(e=>{const t=[...e.children].filter(c=>c.offsetParent).map(c=>c.getBoundingClientRect());return Math.max(...t.map(r=>r.top))-Math.min(...t.map(r=>r.top));})<12,'eine Zeile');
+   assert.deepEqual(await pk.angedockt(page,'trace','#trace-obj-fields'),{einzeilig:true,neben:true},'Werkzeugzeile eine Zeile, „Objekt gewählt“ in der Spalte (2.11.0)');
   });
   await check(`${engine}: Nachzeichnung – Rund, Kreis/Oval, verschieben, Größe, duplizieren, löschen: „geprüft“ bleibt, je ein Rückgängig-Schritt`,async()=>{
    await page.keyboard.press('Escape');await page.locator('[data-obj-ziel="trace"][data-obj-form="round"]').click();
