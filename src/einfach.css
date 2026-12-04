@@ -282,10 +282,10 @@ body.pk2 dialog:modal{font-family:var(--sp-font)}
 :is(#sketch-actions,#trace-actions).angedockt .zeichen-werkzeuge button{height:36px;min-height:0;padding:0 9px;font-size:13px;border-radius:9px}
 :is(#sketch-actions,#trace-actions).kompakt .zeichen-werkzeuge{gap:3px}
 :is(#sketch-actions,#trace-actions).kompakt .sketch-tools{gap:2px}
-:is(#sketch-actions,#trace-actions).kompakt .sketch-tools button{padding:0 4px;min-width:32px}
-:is(#sketch-actions,#trace-actions).kompakt :is(#sketch-done,#trace-done){padding:0 7px}
+:is(#sketch-actions,#trace-actions).kompakt .sketch-tools button{padding:0;width:32px;min-width:0;overflow:hidden}
+:is(#sketch-actions,#trace-actions).kompakt :is(#sketch-done,#trace-done){padding:0 7px;font-size:12px}
 .sketch-switch input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0}
-@media(max-width:700px){:is(#sketch-actions,#trace-actions):not(.angedockt){width:calc(100% - 12px);padding:6px}}
+@media(max-width:700px){:is(#sketch-actions,#trace-actions):not(.angedockt){width:calc(100% - 8px);padding:4px}}
 /* Spalte rechts */
 body.pk-zeichnen .pk-sicht{display:none!important}
 body.pk-zeichnen #pk-sz{display:block!important}
