@@ -233,6 +233,8 @@ for(const engine of ['chromium','webkit']){
     await page.locator('#sketch-done').click();await page.locator('#sketch-actions').waitFor({state:'hidden'});
    }
   });
-  assert.deepEqual(errors,[]);
+  // Echtes WebKit meldet beim Ändern der Fenstergröße während des Zeichnens „ResizeObserver loop completed with undelivered notifications“ –
+  // ein Browser-Hinweis (die Meldungen kommen einen Frame später an), kein Fehler der App. Nur diese eine Meldung wird übergangen (2.11.0).
+  assert.deepEqual(errors.filter(m=>m!=='ResizeObserver loop completed with undelivered notifications.'),[]);
  }finally{await browser.close();}
 }
