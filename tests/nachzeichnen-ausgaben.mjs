@@ -48,7 +48,15 @@ try{
  const datei=`Probenplan ${NAME}.probenplan`,lesen=async()=>JSON.parse(await fs(page,'text',[NAME,'Pläne'],datei));
  const anlage=async titel=>{const vorher=await fs(page,'list',[NAME,'Mitteilungen']).catch(()=>[]);
   await openExport(page);await page.locator('#format').selectOption('anlage');await page.locator('#annex-title').fill(titel);
-  await page.evaluate(()=>{document.getElementById('toast').hidden=true;});await pk.ausgeben(page);await page.locator('#toast',{hasText:'Anlage gespeichert'}).waitFor({timeout:90000});
+  // Robust gegen Ausreißer (nächtlicher Lauf 05.12.2026: nach 90 s nur die versteckte Meldung der VORIGEN Anlage):
+  // alte Meldung leeren, Start der Ausgabe am Exportknopf beobachten (auch kurzes „disabled“) und bei Zeitüberschreitung sagen, woran es hing.
+  await page.evaluate(()=>{const t=document.getElementById('toast'),e=document.getElementById('export');t.hidden=true;t.textContent='';t.className='';
+   window.__ausgabeGestartet=false;window.__ausgabeBeobachter?.disconnect();window.__ausgabeBeobachter=new MutationObserver(()=>{if(e.disabled)window.__ausgabeGestartet=true;});
+   window.__ausgabeBeobachter.observe(e,{attributes:true,attributeFilter:['disabled']});});
+  const zustand=()=>page.evaluate(()=>{const $=id=>document.getElementById(id),t=$('toast');return JSON.stringify({gestartet:window.__ausgabeGestartet,exportBelegt:$('export').disabled,exportText:$('export').textContent?.trim(),haupt:$('pk-haupt')?.dataset.aktion,neben:$('pk-neben')?.dataset.aktion,schritt:document.body.dataset.pkSchritt,meldung:t.hidden?'(verborgen) '+t.textContent:t.textContent,gespeichert:$('saved').textContent,dialog:document.querySelector('dialog[open]')?.id||null});}).catch(e=>`Zustand nicht lesbar: ${e.message}`);
+  await pk.ausgeben(page);
+  await page.waitForFunction(()=>window.__ausgabeGestartet||!document.getElementById('toast').hidden,null,{timeout:15000}).catch(async()=>{throw Error(`Anlage-Ausgabe ist nach dem Klick nicht gestartet: ${await zustand()}`);});
+  await page.locator('#toast',{hasText:'Anlage gespeichert'}).waitFor({timeout:90000}).catch(async e=>{throw Error(`Keine Meldung „Anlage gespeichert“ nach 90 s: ${await zustand()}`,{cause:e});});
   const neu=(await fs(page,'list',[NAME,'Mitteilungen'])).filter(n=>n.endsWith('.docx')&&!vorher.includes(n));assert.equal(neu.length,1,'eine neue Anlage');
   const buf=Buffer.from(await fs(page,'bytes',[NAME,'Mitteilungen'],neu[0]),'base64');if(process.env.ANLAGE_DUMP)await writeFile(`${process.env.ANLAGE_DUMP}/${neu[0]}`,buf);return unzip(buf);};
 
