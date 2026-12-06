@@ -45,7 +45,9 @@ try{
  await pk.proben(page);await page.locator('#lab-folder-dialog [data-ergebnis]',{hasText:'AR-999.xml'}).click();await page.locator('#lab-review').waitFor();await page.locator('#lab-update-all:visible').click();
  await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});
  await page.locator('#saved',{hasText:/gespeichert/}).waitFor();
- const datei=`Probenplan ${NAME}.probenplan`,lesen=async()=>JSON.parse(await fs(page,'text',[NAME,'Pläne'],datei));
+ // Die App speichert verzögert; trifft das Lesen genau das Ersetzen der Datei (OPFS: NotFoundError/NotReadableError, nächtlicher Lauf 06.12.2026)
+ // oder eine halb geschriebene Fassung, kurz warten und erneut lesen.
+ const datei=`Probenplan ${NAME}.probenplan`,lesen=async()=>{for(let i=0;;i++){try{return JSON.parse(await fs(page,'text',[NAME,'Pläne'],datei));}catch(e){if(i>=40||!/NotFoundError|NotReadableError|InvalidStateError|JSON/.test(`${e.name} ${e.message}`))throw e;await page.waitForTimeout(100);}}};
  const anlage=async titel=>{const vorher=await fs(page,'list',[NAME,'Mitteilungen']).catch(()=>[]);
   await openExport(page);await page.locator('#format').selectOption('anlage');await page.locator('#annex-title').fill(titel);
   // Robust gegen Ausreißer (nächtlicher Lauf 05.12.2026: nach 90 s nur die versteckte Meldung der VORIGEN Anlage):
