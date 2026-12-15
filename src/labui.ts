@@ -1,7 +1,7 @@
 import {labelkitReport} from './labelkit';
 import {roomAt,quickSketchOn} from './sketch';
 import {traceRoomAt} from './trace';
-import {addMarker,allAreas,allMarkers,typeFromArt,shapeForType,pendingShape,SHAPES,SHAPE_NAMES,SHAPE_SYMBOL,type LabSample,type Marker,type Point,type Project,type Shape} from './model';
+import {IST_PROBE_NR,probeSort,addMarker,allAreas,allMarkers,typeFromArt,shapeForType,pendingShape,SHAPES,SHAPE_NAMES,SHAPE_SYMBOL,type LabSample,type Marker,type Point,type Project,type Shape} from './model';
 import {applyLabImport,beschreibungWeichtAb,hasLabResult,originFromReport,projectLabRows,sourceFilename,sourceText} from './lab-provenance';
 import {faerbtPunkt} from './ergebnisse';
 import {copyLab,validLab} from './import';
@@ -92,7 +92,7 @@ export class LabUI {
   // „P7 ist storniert – Punkt entfernen?“ erscheint auch im freien Plan ohne Projektordner.
   if(!this.report.rows.length&&storno.size)invalid=false;try{originFromReport(this.report);}catch(e){invalid=true;warnings.push((e as Error).message);}
   const descAnders:string[]=[],faerben:string[]=[];let andereUpdates=0;
-  this.report.rows.forEach((row,i)=>{if(!/^P[1-9]\d{0,8}$/.test(row.label)||!validLab({...row,bericht:this.report.bericht})){invalid=true;warnings.push(`Zeile ${i+1}: gültige P-Nummer und Feldlängen/Datum prüfen (Beschreibung maximal 500 Zeichen).`);}const hit=this.collision(row),td=this.table.children[i]?.querySelector('.lab-conflict');if(!td)return;if(!hit){td.textContent='–';this.choices.delete(row);return;}let select=td.querySelector('select');if(!select){select=el('select');select.setAttribute('aria-label',`Konflikt Zeile ${i+1}`);select.append(new Option('Bitte wählen …',''),new Option('Überspringen','skip'));if(!this.report.herkunft)select.append(new Option('Nächste freie P-Nummer','next'));/* Audit M5: Proben aus LabelKit/ResultKit behalten ihre Nummer */td.replaceChildren(select);select.onchange=()=>{this.choices.set(row,select!.value);this.check();};}const update=('kind' in hit&&hit.kind==='sample')||(!('kind' in hit)&&'ref' in hit);
+  this.report.rows.forEach((row,i)=>{if(!IST_PROBE_NR.test(row.label)||!validLab({...row,bericht:this.report.bericht})){invalid=true;warnings.push(`Zeile ${i+1}: gültige P-Nummer und Feldlängen/Datum prüfen (Beschreibung maximal 500 Zeichen).`);}const hit=this.collision(row),td=this.table.children[i]?.querySelector('.lab-conflict');if(!td)return;if(!hit){td.textContent='–';this.choices.delete(row);return;}let select=td.querySelector('select');if(!select){select=el('select');select.setAttribute('aria-label',`Konflikt Zeile ${i+1}`);select.append(new Option('Bitte wählen …',''),new Option('Überspringen','skip'));if(!this.report.herkunft)select.append(new Option('Nächste freie P-Nummer','next'));/* Audit M5: Proben aus LabelKit/ResultKit behalten ihre Nummer */td.replaceChildren(select);select.onchange=()=>{this.choices.set(row,select!.value);this.check();};}const update=('kind' in hit&&hit.kind==='sample')||(!('kind' in hit)&&'ref' in hit);
    // B4 (Audit Lauf 2): Beschreibung am vorhandenen Punkt ≠ neue Zeile (z. B. LabelKit hat vor der ersten festen Nummer umnummeriert) → gelb, nicht im Sammelknopf
    // Gesetzter Punkt: die sichtbare Notiz und die Labordaten-Beschreibung (auch ein Punkt ohne Labordaten oder mit geänderter Notiz) – weicht eine ab, gilt die Zeile als anders
    const h=hit as {note?:string;desc?:string;art?:string;lab?:{desc?:string;art?:string}},art=row.art||h.lab?.art||h.art||'';
@@ -157,8 +157,8 @@ export class LabUI {
   fill(report||selection);
   if(!report&&groups.length>1){const label=el('label','Bericht auswählen'),select=el('select');select.id='lab-report-select';groups.forEach((g,index)=>select.add(new Option(`Bericht ${index+1}: ${g.bericht||'Ohne Berichtsnummer'} · ${g.labor||'Labor unbekannt'} · ${g.quelle||'Quelle unbekannt'}`,g.key)));select.onchange=()=>{selection=groups.find(g=>g.key===select.value)!;fill(selection);};label.append(select);dialog.insertBefore(label,dialog.children[2]);}
   const status=el('p');dialog.append(status);dialog.append(button('Speichern',()=>{void(async()=>{try{
-    const get=(k:string)=>inputs.get(k)!.value.trim(),rows=report?.rows||[...(selection?.rows||[])].sort((a,b)=>Number(a.label.slice(1))-Number(b.label.slice(1)));
-    if(!rows.length||rows.some(r=>!/^P[1-9]\d{0,8}$/.test(r.label)))throw Error('Bitte zunächst Proben mit gültigen P-Nummern prüfen.');
+    const get=(k:string)=>inputs.get(k)!.value.trim(),rows=report?.rows||[...(selection?.rows||[])].sort((a,b)=>probeSort(a.label,b.label));
+    if(!rows.length||rows.some(r=>!IST_PROBE_NR.test(r.label)))throw Error('Bitte zunächst Proben mit gültigen P-Nummern prüfen.');
     if(new Set(rows.map(r=>r.label.toUpperCase())).size!==rows.length)throw Error('Doppelte P-Nummern bitte zuerst korrigieren.');
     if(!get('labor')||!get('quelle'))throw Error('Bitte Labor und Quelldatei ergänzen.');
     const quelle=get('quelle').split(' + ').map(sourceFilename).filter(Boolean).join(' + ');

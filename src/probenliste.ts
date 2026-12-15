@@ -1,6 +1,6 @@
 // Probenliste (ab 1.48): eine Liste für offene und platzierte Laborproben, gruppiert nach Geschoss → Raum.
 // Der erste Teil ist reine Rechnung (Zeilen, Gruppen, „zurück zu offen“), der zweite die Darstellung im Reiter „Proben“.
-import {floorName,otherSheets,pendingShape,shapeOf,sheetCount,sheetProject,typeFromArt,type LabSample,type Marker,type Project,type Shape} from './model';
+import {IST_PROBE_NR,probeSort,floorName,otherSheets,pendingShape,shapeOf,sheetCount,sheetProject,typeFromArt,type LabSample,type Marker,type Project,type Shape} from './model';
 import {copyLab} from './import';
 import {norm} from './raumbuch';
 import {raumVergleich,raumVon,type RaumRef} from './weiter';
@@ -17,7 +17,7 @@ export function titelVon(desc:string,raum:string,ref=''):string{
   return teile.join(' · ')||ref;
 }
 const nummer=(label:string)=>Number(label.replace(/\D+/g,''))||0;
-const labelVergleich=(a:{label:string},b:{label:string})=>nummer(a.label)-nummer(b.label)||a.label.localeCompare(b.label,'de',{numeric:true});
+const labelVergleich=(a:{label:string},b:{label:string})=>(Number(/^A\d/i.test(a.label))-Number(/^A\d/i.test(b.label)))||nummer(a.label)-nummer(b.label)||a.label.localeCompare(b.label,'de',{numeric:true});   // 2.12.0: P vor A
 
 /** Alle Zeilen der Liste: offene Proben, platzierte Laborproben (aller Pläne) und weitere Markierungen (Brandherde, eigene Proben). */
 export function zeilen(p:Project,wert:(m:Marker)=>string=()=>''):Zeile[]{
@@ -75,7 +75,7 @@ export const filterStandard=(offen:number):Filter=>offen>0?'offen':'alle';
 
 /** Probe aus einem platzierten Punkt zurück in die offene Liste (ohne Lage und ohne Notiz). */
 export function markerZuProbe(m:Marker):LabSample|null{
-  if(m.kind!=='sample'||!m.lab||!/^P[1-9]\d{0,8}$/.test(m.label))return null;
+  if(m.kind!=='sample'||!m.lab||!IST_PROBE_NR.test(m.label))return null;
   return {...copyLab(m.lab),label:m.label,...(m.typ?{typ:m.typ}:{}),...(m.shape?{shape:m.shape}:{}),/* auch ein von Hand gewählter Kreis bleibt */...(m.surface?{surface:m.surface}:{}),...(m.raum?{raum:m.raum}:{})};
 }
 /** Entfernt den Punkt (auch auf einem anderen Plan) und legt die Probe nach P-Nummer sortiert in `pending`. */
@@ -84,7 +84,7 @@ export function zurueckZuOffen(p:Project,id:string):LabSample|null{
   for(const list of holders){
     const i=list.findIndex(m=>m.id===id);if(i<0)continue;
     const probe=markerZuProbe(list[i]);if(!probe)return null;
-    list.splice(i,1);p.pending=[...(p.pending||[]),probe].sort((a,b)=>Number(a.label.slice(1))-Number(b.label.slice(1)));return probe;
+    list.splice(i,1);p.pending=[...(p.pending||[]),probe].sort((a,b)=>probeSort(a.label,b.label));return probe;
   }
   return null;
 }
