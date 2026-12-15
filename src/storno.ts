@@ -2,7 +2,7 @@
 // Eine stornierte Probe ist keine Probe mehr – PlanKit bietet sie nicht an und zählt sie nicht. Ihre Nummer bleibt
 // in LabelKit vergeben und wird hier nie neu verwendet. Ein schon gesetzter Punkt wird nie still entfernt: Ein Hinweis
 // fragt („P7 ist storniert – Punkt entfernen?“), du entscheidest.
-import {otherSheets,type Project} from './model';
+import {otherSheets,probeSort,type Project} from './model';
 
 export interface Storno {label:string;am:string;kuerzel:string;grund:string}
 /** Treffer im Projekt: platzierter Punkt (mit Plan) oder Eintrag unter „Noch zu platzieren“. */
@@ -22,7 +22,7 @@ export function stornoTreffer(p:Project,liste:readonly Storno[],behalten:Readonl
   for(const plan of plaene)for(const m of plan.markers)if(m.kind==='sample'&&m.lab&&gleich(m.label,s.label))out.push({storno:s,art:'punkt',id:m.id,sheet:plan.index});
   if((p.pending||[]).some(r=>gleich(r.label,s.label)))out.push({storno:s,art:'offen'});
  }
- return out.sort((a,b)=>Number(a.storno.label.slice(1))-Number(b.storno.label.slice(1)));
+ return out.sort((a,b)=>probeSort(a.storno.label,b.storno.label));
 }
 /** Text des Hinweises, z. B. „P7 ist storniert – Punkt entfernen?“. */
 export const stornoText=(t:StornoTreffer)=>t.art==='punkt'?`${t.storno.label} ist storniert – Punkt entfernen?`:`${t.storno.label} ist storniert – aus „Noch zu platzieren“ nehmen?`;

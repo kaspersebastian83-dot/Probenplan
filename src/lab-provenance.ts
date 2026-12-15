@@ -1,4 +1,4 @@
-import {AUTO_PARAM,GRAU,allAreas,allMarkers,clone,typeFromArt,shapeForType,type LabData,type LabOrigin,type LabSample,type LabSources,type Project,type Wert} from './model';
+import {pZahl,AUTO_PARAM,GRAU,allAreas,allMarkers,clone,typeFromArt,shapeForType,type LabData,type LabOrigin,type LabSample,type LabSources,type Project,type Wert} from './model';
 import type {LabReport} from './labreport';
 
 const idPattern=/^[\w-]{1,80}$/;
@@ -73,7 +73,7 @@ export function applyLabImport(project:Project,report:LabReport,choices:Readonly
  const storno=new Set((report.storniert||[]).map(s=>s.label.toUpperCase())),offen=next.pending.length;
  next.pending=next.pending.filter(r=>!storno.has(r.label.toUpperCase()));const genommen=offen-next.pending.length;
  const occupied=new Set([...allMarkers(next),...allAreas(next),...next.pending,...report.rows].map(r=>r.label.toUpperCase()).concat([...storno]));
- let number=Math.max(next.nextSample,...[...report.rows.map(r=>r.label),...(report.storniert||[]).map(s=>s.label)].map(l=>Number(l.slice(1))+1).filter(Number.isSafeInteger)),accepted=0;
+ let number=Math.max(next.nextSample,...[...report.rows.map(r=>r.label),...(report.storniert||[]).map(s=>s.label)].map(l=>pZahl(l)+1).filter(Number.isSafeInteger)),accepted=0;   // 2.12.0: A-Nummern zählen den P-Zähler nicht
  for(const input of report.rows){
   const choice=choices.get(input),hit=[...allMarkers(next),...allAreas(next),...next.pending].find(r=>r.label.toUpperCase()===input.label.toUpperCase());
   if(choice==='skip')continue;
@@ -95,12 +95,12 @@ export function applyLabImport(project:Project,report:LabReport,choices:Readonly
    if(choice==='next'){while(occupied.has(`P${number}`))number++;if(number>=999999999)throw Error('Probenzähler ausgeschöpft.');row.label=`P${number++}`;}
    occupied.add(row.label);next.pending.push(row);
   }
-  accepted++;number=Math.max(number,Number(row.label.slice(1))+1);
+  accepted++;{const z=pZahl(row.label)+1;if(Number.isSafeInteger(z))number=Math.max(number,z);}
  }
  // Preserve identity for a no-op so callers can skip history and persistence.
  // Ausnahme: Stornierte Nummern liegen über dem Zähler – dann nur den Zähler nachziehen (Nummer bleibt vergeben).
  if(!accepted&&!genommen){
-  const stornoNr=Math.max(0,...[...storno].map(l=>Number(l.slice(1))+1).filter(Number.isSafeInteger));
+  const stornoNr=Math.max(0,...[...storno].map(l=>pZahl(l)+1).filter(Number.isSafeInteger));
   if(stornoNr<=project.nextSample)return project;
   if(stornoNr>=1e9)throw Error('Probenzähler ausgeschöpft.');
   next.nextSample=stornoNr;return next;

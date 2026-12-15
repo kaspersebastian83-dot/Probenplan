@@ -96,6 +96,13 @@ export function addMarker(p: Project, kind: Kind, x: number, y: number): Marker 
   let number=p[key]; while(takenLabels(p).some(m=>m.label.toLocaleUpperCase()===`${prefix}${number}`))number++;
   p[key]=number+1; const m={id:crypto.randomUUID(),kind,label:`${prefix}${number}`,note:'',x,y,lx:x,ly:y}; p.markers.push(m); return m;
 }
+/** Laborprobe aus LabelKit: „P5“ oder (ab PlanKit 2.12.0, LabelKit 5.12.0 eigene Asbest-Nummern) „A5“. */
+export const IST_PROBE_NR=/^[PA][1-9]\d{0,8}$/;
+/** Zahl einer P-Nummer für den Zähler nextSample – A-Nummern haben einen eigenen Kreis und zählen nicht (NaN). */
+export const pZahl=(label:string)=>/^P\d+$/i.test(label)?Number(label.slice(1)):NaN;
+/** Sortierung der Probennummern: P vor A, je nach Zahl (sonst Text). */
+export const probeSort=(a:string,b:string)=>{const x=/^([PA])(\d+)$/i.exec(a),y=/^([PA])(\d+)$/i.exec(b);
+  if(x&&y)return (Number(x[1].toUpperCase()==='A')-Number(y[1].toUpperCase()==='A'))||(Number(x[2])-Number(y[2]));return x?-1:y?1:a.localeCompare(b,'de',{numeric:true});};
 export function validLabel(p: Project, label: string, id: string) { return /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,15}$/u.test(label) && !takenLabels(p).some(m=>m.id!==id && m.label.toLocaleUpperCase()===label.toLocaleUpperCase()); }
 /** Punktgröße je Plan: Faktor auf die Grundgröße (1/65 der längeren Planseite). Gespeichert am Plan, also je Geschoss. */
 export const MARKER_SCALE={min:.2,max:3,step:1.2};
@@ -180,7 +187,7 @@ export function removeSheet(p:Project,index:number){
   if(index===(p.active??0))switchSheet(p,index===0?1:index-1);
   const [gone]=sheets.splice(index,1);p.active=sheets.findIndex(s=>!s.plan);
   const back=(gone.markers||[]).filter(m=>m.lab).map(m=>({label:m.label,...m.lab!}));
-  if(back.length)p.pending=[...(p.pending||[]),...back].sort((a,b)=>Number(a.label.slice(1))-Number(b.label.slice(1)));
+  if(back.length)p.pending=[...(p.pending||[]),...back].sort((a,b)=>probeSort(a.label,b.label));
   return gone;
 }
 function alignFloor(p:Project,ref:Project){const id=ref.sheets?.[ref.active??0]?.id,index=id?p.sheets?.findIndex(s=>s.id===id)??-1:-1;if(index>=0)switchSheet(p,index);return p;}

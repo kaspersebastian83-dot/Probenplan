@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.12.0 – 15. Dezember 2026 · eigene Asbest-Nummern A1, A2 … (LabelKit 5.12.0)
+
+- Mit `asbestNummern: "A"` oben in der LabelKit-Datei heißen Asbestproben `A<n>` (Laborreferenz „Probe A<n>“), PAK/Chlorid/Sonstige bleiben `P<n>`; gleiche Zahl in beiden Kreisen ist nicht „doppelt vergeben“. Stornierte als `A2`. Gleich wie ResultKit 2.9.0.
+- `referenceLabel` erkennt „Probe A5“, „A5“ und „99.9001-A5“; Fotos mit „A5“/„Probe A5“ (`photoLabels`, wie FotoKit 2.10.0).
+- Offene Proben, Probenliste, Prüftabelle und Projektdatei nehmen `A<n>` an (`IST_PROBE_NR`); Sortierung P vor A (`probeSort`). Der Zähler für neue Punkte (`nextSample`) zählt nur P-Nummern (`pZahl`).
+- Ohne das Feld alles wie bisher. Neuer Test `tests/asbest-nummern.mjs`.
+
 ## 2.11.1 – 4. Dezember 2026 · „Proben und Räume“ rechts in der Spalte
 
 Folgeschritt zu 2.11.0 (Bastis Entscheidung vom 04.12.2026).

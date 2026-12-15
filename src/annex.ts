@@ -34,8 +34,8 @@ const order=(a:string,b:string)=>a.localeCompare(b,'de',{numeric:true});
 /** „P1, p 2; Probe 3“ → ['P1','P2','P3'] (wie FotoKit). Bohrkern-IDs („EG-WZ-B-7“, „EG-WZ-B-7-T2“) über die
  *  Zuordnung aus LabelKit (bohrkernNummern); Unbekanntes bleibt wie geschrieben. */
 export function photoLabels(s:string,bk?:Map<string,string[]>){
-  const one=(x:string)=>{const m=/^(?:p|probe)?\s*-?\s*0*(\d+)\s*([a-z]?)$/i.exec(x);return m?`P${m[1]}${m[2].toLowerCase()}`:x.toUpperCase();};
-  return [...new Set(String(s||'').split(/[,;/]+/).map(x=>x.trim()).filter(Boolean).flatMap(x=>{const p=one(x);return (!/^P\d+[a-z]?$/.test(p)&&bk?.get(p))||[p];}))];
+  const one=(x:string)=>{const m=/^(?:p|probe)?\s*-?\s*0*(\d+)\s*([a-z]?)$/i.exec(x);if(m)return `P${m[1]}${m[2].toLowerCase()}`;const a=/^(?:probe\s*)?a\s*-?\s*0*([1-9]\d*)$/i.exec(x);return a?`A${a[1]}`:x.toUpperCase();};   // 2.12.0: „A5“ wie FotoKit normProbe
+  return [...new Set(String(s||'').split(/[,;/]+/).map(x=>x.trim()).filter(Boolean).flatMap(x=>{const p=one(x);return (!/^P\d+[a-z]?$/.test(p)&&(bk?.get(p)||bk?.get(x.toUpperCase())))||[p];}))];
 }
 /** Bohrkerne aus der LabelKit-Projektdatei: Kern-ID → alle analysierten Segmente, Segment-ID → genau dieses (P-Nummer).
  *  Rückstellproben haben keinen Laborwert und zählen nicht. Gleiche Regel in FotoKit (Ergebnistabelle). */
