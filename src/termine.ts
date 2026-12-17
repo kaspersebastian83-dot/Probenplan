@@ -5,11 +5,12 @@
 //  - Mehrere Termine = mindestens zwei verschiedene Tage oder ein Tag, der nicht Termin 1 ist. Sonst gilt überall „wie heute“.
 //  - Datum einer Probe (T2): aus der aktuellen LabelKit-Datei dieses Projekts (über die P-Nummer), sonst das Datum am Punkt bzw. an
 //    der offenen Probe. Termin = der Tag mit genau diesem Datum – kein Datum oder kein passender Tag → „ohne Termin“ mit Grund. Nie
-//    geraten, nie der nächstgelegene. Von Hand gesetzte Proben haben kein Datum und bleiben „ohne Termin“ (T16, kein Datumsfeld).
+//    geraten, nie der nächstgelegene. Von Hand gesetzte Proben (ohne Labordaten): ab 2.13.0 der Ortstermin, der beim Setzen oben
+//    gewählt war, bzw. der in der Probenkarte gewählte (Marker.datum) – sonst „ohne Termin“ (bis 2.12.0 immer, T16).
 //  - Gelbe Zeile (T14) nur, wenn LabelKit-Datum und Datum am Punkt zu verschiedenen Terminen führen (oder eines zu keinem).
 //  - Brandherde und Flächen haben keinen Termin und gehören zu jeder Ansicht (T4).
 import './ortstermine.js';
-import {GRAU,BLASS,TERMIN,type Marker,type Project,type LabSample,type TerminKopf} from './model';
+import {GRAU,BLASS,TERMIN,punktDatum,type Marker,type Project,type LabSample,type TerminKopf} from './model';
 
 export interface Tag {datum:string;ids:string[];bezeichnungen:string[];erster:boolean}
 export interface Zuordnung {tag:string|null;datum:string;quelle:'labelkit'|'punkt'|'';grund:string;abweichung:string}
@@ -54,13 +55,13 @@ export function labelkitDaten(data:unknown):Map<string,string>{
   return out;
 }
 const tagVon=(datum:string,t:readonly Tag[])=>datum?t.find(x=>x.datum===datum)?.datum??null:null;
-/** Termin (Tag) einer Probe. vonHand: Punkt ohne Labordaten (eigene Probe) – hat nie ein Datum (T16). */
+/** Termin (Tag) einer Probe. vonHand: Punkt ohne Labordaten (eigene Probe) – LabelKit zählt nie, nur ihr Ortstermin am Punkt (2.13.0). */
 export function zuordnen(label:string,punkt:string|undefined,lk:LkDaten|null,t:readonly Tag[],vonHand=false):Zuordnung{
   // Kennt LabelKit die Probe, zählt nur ihr Datum dort – auch wenn es fehlt (dann „ohne Termin“, nie das ältere Datum am Punkt; Codex #99)
   const imLk=!vonHand&&!!lk?.has(label),p=gueltig(punkt)?punkt:'',l=imLk?lk!.get(label)||'':'',datum=imLk?l:p,quelle=l?'labelkit':datum?'punkt':'',tag=tagVon(datum,t);
   let abweichung='';
   if(l&&p&&l!==p){const a=tagVon(l,t),b=tagVon(p,t);if(a!==b)abweichung=`${label}: laut LabelKit ${kurz(l)}, am Punkt ${kurz(p)} – Proben übernehmen`;}
-  const grund=tag?'':!datum?(vonHand?'von Hand gesetzt – kein Probenahmedatum':imLk?'kein Probenahmedatum in LabelKit':'kein Probenahmedatum'):`Probenahmedatum ${lang(datum)} passt zu keinem Ortstermin`;
+  const grund=tag?'':!datum?(vonHand?'von Hand gesetzt – Ortstermin in der Probenkarte wählen':imLk?'kein Probenahmedatum in LabelKit':'kein Probenahmedatum'):`Probenahmedatum ${lang(datum)} passt zu keinem Ortstermin`;
   return {tag,datum,quelle,grund,abweichung};
 }
 
@@ -138,7 +139,7 @@ export function planNameProblem(name:string){
    Offene Proben: nur die des gewählten Tags (für die Anlage). Brandherde und Flächen bleiben (T4). */
 export type ZuordnungVon=(label:string,datum:string|undefined,vonHand:boolean)=>Zuordnung;
 export function ansicht(p:Project,zu:ZuordnungVon,w:Wahl,kopf:TerminKopf,anzeige=false):Project{
-  const markers=(list:Marker[])=>list.flatMap(m=>{if(m.kind!=='sample')return [m];const z=zu(m.label,m.lab?.datum,!m.lab),r=rolle(z,w);
+  const markers=(list:Marker[])=>list.flatMap(m=>{if(m.kind!=='sample')return [m];const z=zu(m.label,punktDatum(m),!m.lab),r=rolle(z,w);
     return r==='normal'?[m]:r==='grau'?[{...m,[GRAU]:z.tag!}]:anzeige?[{...m,[BLASS]:true as const}]:[];});
   const pending=(list:LabSample[])=>list.filter(s=>rolle(zu(s.label,s.datum,false),w)==='normal');
   return {...p,[TERMIN]:kopf,markers:markers(p.markers),...(p.sheets?{sheets:p.sheets.map((s,i)=>i===(p.active??0)||!s.markers?s:{...s,markers:markers(s.markers)})}:{}),...(p.pending?{pending:pending(p.pending)}:{})};

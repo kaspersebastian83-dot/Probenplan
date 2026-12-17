@@ -56,8 +56,12 @@ ok('Datum je Probe (T2): LabelKit zuerst, sonst Datum am Punkt; kein Datum oder 
  const p22=T.zuordnen('P22',undefined,LK,t);assert.equal(p22.tag,null);assert.equal(p22.grund,'Probenahmedatum 21.08.2026 passt zu keinem Ortstermin');
  for(const d of ['2026-08-13','2026-08-19','2026-08-21','2027-08-20'])assert.equal(T.zuordnen('P9',d,null,t).tag,null,`${d}: nie der nächstgelegene`);
  assert.equal(T.zuordnen('P9',undefined,null,t).grund,'kein Probenahmedatum');
- assert.equal(T.zuordnen('P9',undefined,null,t,true).grund,'von Hand gesetzt – kein Probenahmedatum','T16: Probe von Hand bleibt ohne Termin');
- assert.equal(T.zuordnen('P14',undefined,LK,t,true).tag,null,'T16: auch wenn LabelKit eine Probe mit derselben Nummer kennt');
+ assert.equal(T.zuordnen('P9',undefined,null,t,true).grund,'von Hand gesetzt – Ortstermin in der Probenkarte wählen','Probe von Hand ohne Ortstermin am Punkt: ohne Termin');
+ assert.equal(T.zuordnen('P14',undefined,LK,t,true).tag,null,'auch wenn LabelKit eine Probe mit derselben Nummer kennt (LabelKit zählt bei „von Hand“ nie)');
+ // 2.13.0: Probe von Hand mit Ortstermin am Punkt (Marker.datum) gehört zu diesem Tag – LabelKit mit derselben Nummer ändert nichts
+ assert.deepEqual(T.zuordnen('P40','2026-08-20',LK,t,true),{tag:'2026-08-20',datum:'2026-08-20',quelle:'punkt',grund:'',abweichung:''});
+ assert.equal(T.zuordnen('P14','2026-08-12',LK,t,true).tag,'2026-08-12','von Hand: nie das LabelKit-Datum einer gleichnamigen Probe');
+ assert.equal(T.zuordnen('P40','2026-08-21',LK,t,true).grund,'Probenahmedatum 21.08.2026 passt zu keinem Ortstermin','Termin entfernt/verschoben: ohne Termin, nie der nächstgelegene');
  assert.equal(T.zuordnen('P9','20.08.2026',null,t).tag,null,'am Punkt nur JJJJ-MM-TT');
  assert.equal(T.zuordnen('p14',undefined,LK,t).tag,null,'Kennung genau wie im Plan (P groß)');
 });
@@ -111,17 +115,17 @@ ok('Kopf für Schriftfeld/Fußzeile und Legendenzeile „grau: Proben vom …“
 ok('Termin-Ansicht: grau/weg je Probe (auch auf anderen Plänen und bei offenen Proben), Brandherde bleiben, Original unverändert, Symbole nie im JSON',()=>{
  const t=T.tage(ZWEI),zu=(l,d,h)=>T.zuordnen(l,d,LK,t,h);
  const m=(id,label,datum,kind='sample')=>({id,kind,label,note:'',x:0,y:0,lx:0,ly:0,...(datum!==null?{lab:{ref:label,desc:'',datum}}:{})});
- const p={format:'probenplan',version:5,plan:{name:'EG',width:10,height:10,data:'',vector:true},markers:[m('a','P1','2026-08-12'),m('b','P14','2026-08-20'),m('c','P22','2026-08-21'),m('f','B1',null,'fire'),m('h','P40',null)],
+ const p={format:'probenplan',version:5,plan:{name:'EG',width:10,height:10,data:'',vector:true},markers:[m('a','P1','2026-08-12'),m('b','P14','2026-08-20'),m('c','P22','2026-08-21'),m('f','B1',null,'fire'),m('h','P40',null),{...m('i','P41',null),datum:'2026-08-20'},{...m('j','P42',null),datum:'2026-08-12'}],
   nextSample:41,nextFire:2,report:'',date:'',sheets:[{id:'s1',name:'EG'},{id:'s2',name:'1. OG',plan:{name:'OG',width:10,height:10,data:'',vector:true},markers:[m('d','P9','2026-08-12')]}],active:0,
   pending:[{label:'P15',ref:'Probe 15',desc:'',datum:'2026-08-20'},{label:'P2',ref:'Probe 2',desc:'',datum:'2026-08-12'}]};
  const vorher=JSON.stringify(p),kopf=T.terminKopf({tag:'2026-08-20',frueher:'grau'},t);
  const v=T.ansicht(p,zu,{tag:'2026-08-20',frueher:'grau'},kopf);
- assert.deepEqual(v.markers.map(x=>[x.label,x[GRAU]||'']),[['P1','2026-08-12'],['P14',''],['B1','']],'P22 und P40 (ohne Termin) weg, Brandherd bleibt');
+ assert.deepEqual(v.markers.map(x=>[x.label,x[GRAU]||'']),[['P1','2026-08-12'],['P14',''],['B1',''],['P41',''],['P42','2026-08-12']],'P22 und P40 (ohne Termin) weg, Brandherd bleibt; von Hand mit Ortstermin (P41, P42) wie Laborproben');
  assert.deepEqual(v.sheets[1].markers.map(x=>[x.label,x[GRAU]]),[['P9','2026-08-12']]);assert.deepEqual(v.pending.map(x=>x.label),['P15']);assert.deepEqual(v[TERMIN],kopf);
  assert.equal(JSON.stringify(p),vorher,'Original unverändert');assert.equal(JSON.stringify(v).includes('grau'),false,'Symbol nicht im JSON');
- const weg=T.ansicht(p,zu,{tag:'2026-08-20',frueher:'weg'},kopf);assert.deepEqual(weg.markers.map(x=>x.label),['P14','B1']);
- const alle=T.ansicht(p,zu,{tag:'alle',frueher:'grau'},T.terminKopf({tag:'alle',frueher:'grau'},t));assert.deepEqual(alle.markers.map(x=>x.label),['P1','P14','P22','B1','P40']);assert.equal(alle.pending.length,2);
- const anzeige=T.ansicht(p,zu,{tag:'2026-08-12',frueher:'grau'},kopf,true);assert.deepEqual(anzeige.markers.map(x=>[x.label,!!x[BLASS]]),[['P1',false],['P14',true],['P22',true],['B1',false],['P40',true]],'Karte: was fehlt, bleibt blass greifbar');
+ const weg=T.ansicht(p,zu,{tag:'2026-08-20',frueher:'weg'},kopf);assert.deepEqual(weg.markers.map(x=>x.label),['P14','B1','P41']);
+ const alle=T.ansicht(p,zu,{tag:'alle',frueher:'grau'},T.terminKopf({tag:'alle',frueher:'grau'},t));assert.deepEqual(alle.markers.map(x=>x.label),['P1','P14','P22','B1','P40','P41','P42']);assert.equal(alle.pending.length,2);
+ const anzeige=T.ansicht(p,zu,{tag:'2026-08-12',frueher:'grau'},kopf,true);assert.deepEqual(anzeige.markers.map(x=>[x.label,!!x[BLASS]]),[['P1',false],['P14',true],['P22',true],['B1',false],['P40',true],['P41',true],['P42',false]],'Karte: was fehlt, bleibt blass greifbar');
 });
 ok('Namen (T5/T6): ein Termin wie bis 2.6.3, sonst immer mit Zusatz; Anlage-Teil',()=>{
  const alt=(basis,floor,results,ext)=>`${`${basis}${floor?` - ${floor}`:''}${results?' - Ergebniskarte':''}`.replace(/[<>:"/\\|?*]/g,'_')}.${ext}`;   // exportName bis 2.6.3

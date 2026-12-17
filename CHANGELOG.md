@@ -1,5 +1,17 @@
 # Änderungen
 
+## 2.13.0 – 17. Dezember 2026 · Probe von Hand gehört zum gewählten Ortstermin
+
+Anlass (Rückmeldung 17.12.2026): In einem Projekt mit mehreren Ortsterminen waren von Hand gesetzte Proben (z. B. Raumluft-Messpunkte) immer „ohne Termin“ – in ② blass, in der Ausgabe für einen Termin fehlten sie. Grund war Regel T16 aus 2.7.0: eine Probe von Hand hat kein Probenahmedatum. Den Weg aus der Rückfrage („Datum in LabelKit berichtigen“) gibt es für sie nicht, nur „Alle Termine“.
+
+- **Beim Setzen:** Eine Probe von Hand bekommt den oben gewählten Ortstermin (`datum`, JJJJ-MM-TT, am Punkt). Bei „Alle Termine“ keinen (nie geraten). Mit nur einem Ortstermin dessen Tag – kommt später ein zweiter dazu, bleibt die Probe beim ersten.
+- **Probenkarte:** Neue Zeile „Ortstermin“ (nur bei Proben von Hand und mehreren Ortsterminen): „– ohne Ortstermin –“ oder einer der Tage. Ein Rückgängig-Schritt.
+- **Schon gesetzte Proben ohne Termin:** Über der Probenliste in ② und in ③ unter der gelben Zeile: „Von Hand gesetzt, ohne Ortstermin: P12, P13 · Alle dem 02.12. zuordnen“ – ein Klick, ein Rückgängig-Schritt. Die Rückfrage vor der Ausgabe nennt diesen Weg.
+- **Regel:** Für eine Probe von Hand zählt nur ihr Ortstermin am Punkt, nie das LabelKit-Datum einer gleichnamigen Probe (wie bisher). Passt ihr Tag zu keinem Ortstermin mehr (Termin verschoben oder entfernt): „ohne Termin“ mit Grund, nie der nächstgelegene.
+- **Anlage Probenahme:** Spalte „Probenahmedatum“ zeigt bei Proben von Hand ihren Ortstermin.
+- **Datei:** `datum` nur an Proben ohne Labordaten, nur wenn gesetzt; Formatnummer bleibt. Ältere PlanKit-Fassungen öffnen die Datei wie bisher und lassen das Feld beim Speichern weg (die Probe ist dort wieder „ohne Termin“). Ungültige Werte werden beim Öffnen still weggelassen.
+- Tests: `tests/termine.mjs` (Probe von Hand mit und ohne Ortstermin, Termin-Ansicht), `tests/ortstermine-browser.mjs` (Setzen, Knopf in ② und ③, Rückgängig, Probenkarte, `.probenplan`).
+
 ## 2.12.0 – 15. Dezember 2026 · eigene Asbest-Nummern A1, A2 … (LabelKit 5.12.0)
 
 - Mit `asbestNummern: "A"` oben in der LabelKit-Datei heißen Asbestproben `A<n>` (Laborreferenz „Probe A<n>“), PAK/Chlorid/Sonstige bleiben `P<n>`; gleiche Zahl in beiden Kreisen ist nicht „doppelt vergeben“. Stornierte als `A2`. Gleich wie ResultKit 2.9.0.

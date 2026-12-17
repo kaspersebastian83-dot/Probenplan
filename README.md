@@ -1,6 +1,6 @@
 # PlanKit (früher Probenplan)
 
-Aktuelle Version **2.12.0** (einfache Oberfläche: ① Plan laden · ② Proben setzen · ③ Plan ausgeben; ab 2.3/2.4 „Räume nachzeichnen“ über einem geladenen Plan; ab 2.10 „Objekt“ für Geräte und Einbauten; ab 2.11 beim Zeichnen oben nur die Werkzeugzeile, alles andere rechts) – alle Änderungen in `CHANGELOG.md`. Schritt für Schritt mit Übungen im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-plankit). Schritt ③ der Büro-App-Suite **Spektron** (Projektzentrale, LabelKit, FotoKit, PlanKit, BelegKit, SpesenKit; Übersicht im [README der Projektzentrale](https://github.com/kaspersebastian83-dot/Projektzentrale#readme)).
+Aktuelle Version **2.13.0** (einfache Oberfläche: ① Plan laden · ② Proben setzen · ③ Plan ausgeben; ab 2.3/2.4 „Räume nachzeichnen“ über einem geladenen Plan; ab 2.10 „Objekt“ für Geräte und Einbauten; ab 2.11 beim Zeichnen oben nur die Werkzeugzeile, alles andere rechts) – alle Änderungen in `CHANGELOG.md`. Schritt für Schritt mit Übungen im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-plankit). Schritt ③ der Büro-App-Suite **Spektron** (Projektzentrale, LabelKit, FotoKit, PlanKit, BelegKit, SpesenKit; Übersicht im [README der Projektzentrale](https://github.com/kaspersebastian83-dot/Projektzentrale#readme)).
 
 PlanKit gehört zur Familie von LabelKit und FotoKit und sieht genauso aus. Webadresse, Repository, Startdatei und das Dateiformat `.probenplan` behalten den bisherigen Namen – bestehende Projekte, Lesezeichen und installierte Apps funktionieren unverändert weiter.
 
@@ -27,7 +27,7 @@ Werkzeug **Objekt** in der Skizze (Raum · Wand · Tür · Fenster · Objekt · 
 
 ## Mehrere Ortstermine (ab 2.7.0)
 
-Hat ein Projekt in der Projektzentrale mehr als einen Ortstermin (`weitereOrtstermine` in `_Projekt.json`), rechnet PlanKit bei jedem Zeichnen den Termin jeder Probe aus: das Probenahmedatum aus der LabelKit-Datei dieses Projekts (sonst das Datum am Punkt) muss genau auf den Tag eines Ortstermins fallen – sonst „ohne Termin“ (gelb). In der `.probenplan` steht nichts Neues; die Termin-Wahl („12.08. · 20.08. · Alle Termine“, frühere grau oder ausgeblendet) merkt sich nur der Browser je Projektordner. Plan, Ergebniskarte und Anlage Probenahme folgen der Wahl und tragen den Termin im Namen:
+Hat ein Projekt in der Projektzentrale mehr als einen Ortstermin (`weitereOrtstermine` in `_Projekt.json`), rechnet PlanKit bei jedem Zeichnen den Termin jeder Probe aus: das Probenahmedatum aus der LabelKit-Datei dieses Projekts (sonst das Datum am Punkt) muss genau auf den Tag eines Ortstermins fallen – sonst „ohne Termin“ (gelb). Eine **Probe von Hand** (ab 2.13.0) gehört zu dem Ortstermin, der beim Setzen oben gewählt ist; er steht als `datum` (JJJJ-MM-TT) am Punkt und lässt sich in der Probenkarte („Ortstermin“) ändern. Von Hand gesetzte Proben ohne Termin (z. B. aus 2.7.0–2.12.0) ordnet „Dem TT.MM. zuordnen“ über der Probenliste bzw. in ③ mit einem Klick dem gewählten Tag zu. Sonst steht in der `.probenplan` nichts Neues; die Termin-Wahl („12.08. · 20.08. · Alle Termine“, frühere grau oder ausgeblendet) merkt sich nur der Browser je Projektordner. Plan, Ergebniskarte und Anlage Probenahme folgen der Wahl und tragen den Termin im Namen:
 
 ```
 Pläne/Probenplan <Ordner>[ - <Plan/Geschoss>][ - Termin TT.MM.JJJJ | - alle Termine][ - Ergebniskarte][ (k)].pdf

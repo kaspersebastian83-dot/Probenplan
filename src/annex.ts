@@ -68,7 +68,7 @@ export function collectSamples(p:Project):AnnexSample[]{
   for(let i=0;i<sheetCount(p);i++){
     const view=sheetProject(p,i),rated=parameter?rateMarkers(view):null,texts=rated?ratingTexts(rated):new Map<string,string>();
     for(const m of view.markers){if(m.kind!=='sample'||m[GRAU])continue;const lab=m.lab,o=lab?.reportId?origins.get(lab.reportId):undefined,value=parameter?valueOf(m,parameter):undefined;
-      rows.push({label:m.label,floor:floorName(p,i),placed:true,desc:t(lab?.desc),note:t(m.note)!==t(lab?.desc)?t(m.note):'',art:t(lab?.art),datum:t(lab?.datum),labNr:t(lab?.labNr),ref:t(lab?.ref),
+      rows.push({label:m.label,floor:floorName(p,i),placed:true,desc:t(lab?.desc),note:t(m.note)!==t(lab?.desc)?t(m.note):'',art:t(lab?.art),datum:t(lab?lab.datum:m.datum),labNr:t(lab?.labNr),ref:t(lab?.ref),
         bericht:t(lab?.bericht),labor:t(o?.labor),werte:lab?.werte||[],value,rating:value?texts.get(m.label)||'ohne Bewertung':''});}
   }
   for(const r of p.pending||[]){const o=r.reportId?origins.get(r.reportId):undefined,value=parameter?wertFuer(r.werte,parameter):undefined;

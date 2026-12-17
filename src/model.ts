@@ -27,8 +27,10 @@ export const SHAPE_NAMES:Record<Shape,string>={circle:'Kreis',square:'Quadrat',d
  *  der Ausgabe fehlt. Symbole stehen nie in einer Datei (JSON kennt sie nicht), Kopien mit {...m} behalten sie. */
 export const GRAU:unique symbol=Symbol('plankit-grau'),BLASS:unique symbol=Symbol('plankit-blass'),TERMIN:unique symbol=Symbol('plankit-termin');
 export const GRAU_FARBE='#9aa4ac';
-export interface Marker { /** Tag des früheren Termins (JJJJ-MM-TT) */[GRAU]?:string; [BLASS]?:true; id: string; kind: Kind; label: string; note: string; x: number; y: number; lx: number; ly: number; lab?:LabData; shape?:Shape; typ?:string; surface?:Surface; raum?:string; raumSkizze?:string }
+export interface Marker { /** Tag des früheren Termins (JJJJ-MM-TT) */[GRAU]?:string; [BLASS]?:true; id: string; kind: Kind; label: string; note: string; x: number; y: number; lx: number; ly: number; lab?:LabData; shape?:Shape; typ?:string; surface?:Surface; raum?:string; raumSkizze?:string; /** 2.13.0: Ortstermin (JJJJ-MM-TT) einer von Hand gesetzten Probe – nur ohne lab */datum?:string }
 export const MAX_RAUM=80;
+/** Datum am Punkt für den Ortstermin: Laborprobe aus lab, von Hand gesetzte Probe aus datum (2.13.0). */
+export function punktDatum(m:Marker){return m.lab?m.lab.datum:m.datum;}
 /** LabelKit-Probenart („PAK · Wischprobe“) → Typ und Standardform: PAK Kreis, Chlorid Quadrat, Asbest Raute, Sonstige Kreis. */
 const TYPES:[RegExp,string,Shape][]=[[/^pak\b/i,'PAK','circle'],[/^chlorid\b/i,'Chlorid','square'],[/^asbest\b/i,'Asbest','diamond'],[/^sonstige\b/i,'Sonstige','circle']];
 export function typeFromArt(art?:string):{typ:string;shape:Shape}|null{const a=(art||'').trim();for(const [re,typ,shape] of TYPES)if(re.test(a))return {typ,shape};return null;}

@@ -75,7 +75,7 @@ const namen=async(page,name=NAME)=>(await fs(page,'list',[name,'Pläne'])).map(f
 const BEKANNT={oben:['format','version','plan','markers','nextSample','nextFire','report','date','areas','nextArea','pending','labReports','sheets','active','results','trials','raumbuch'],
  punkt:['id','kind','label','note','x','y','lx','ly','lab','shape','typ','surface','raum','raumSkizze'],lab:['ref','desc','art','labNr','datum','bericht','reportId','werte'],offen:['label','typ','shape','surface','raum','ref','desc','art','labNr','datum','bericht','reportId','werte']};
 function nurBekannt(pp){for(const k of Object.keys(pp))assert.ok(BEKANNT.oben.includes(k),`neues Feld oben: ${k}`);
- for(const m of [...pp.markers,...(pp.sheets||[]).flatMap(s=>s.markers||[])]){for(const k of Object.keys(m))assert.ok(BEKANNT.punkt.includes(k),`neues Feld am Punkt: ${k}`);for(const k of Object.keys(m.lab||{}))assert.ok(BEKANNT.lab.includes(k),`neues Feld in lab: ${k}`);}
+ for(const m of [...pp.markers,...(pp.sheets||[]).flatMap(s=>s.markers||[])]){for(const k of Object.keys(m))assert.ok(BEKANNT.punkt.includes(k)||(k==='datum'&&m.kind==='sample'&&!m.lab),`neues Feld am Punkt: ${k}`);   /* 2.13.0: Ortstermin einer Probe von Hand */for(const k of Object.keys(m.lab||{}))assert.ok(BEKANNT.lab.includes(k),`neues Feld in lab: ${k}`);}
  for(const r of pp.pending||[])for(const k of Object.keys(r))assert.ok(BEKANNT.offen.includes(k),`neues Feld an offener Probe: ${k}`);}
 
 const browser=await chromium.launch();
@@ -190,6 +190,30 @@ try{
    if(m)assert.match(decodeURIComponent(await page.evaluate(()=>location.hash)),new RegExp(`mitteilung=${m}`),'Teil bleibt im Link');}
   await page.locator('#termin-tag').selectOption('2026-08-20');assert.equal(await page.locator('#termin-tag').inputValue(),'2026-08-20','danach gilt die eigene Wahl');
   assert.equal(await fs(page,'text',[NAME],'_Projekt.json'),pjVorher,'PlanKit schreibt _Projekt.json nie');
+ });
+ await check('2.13.0 Probe von Hand: gehört zum gewählten Ortstermin; ohne Termin → „Dem 20.08. zuordnen“; Ortstermin in der Probenkarte',async()=>{
+  await pk.schritt(page,2);assert.equal(await page.locator('#termin2-tag').inputValue(),'2026-08-20');
+  const vorher=await page.locator('#marks>[data-id]').count();await pk.modus(page,'sample');await tap(page,.5,.9);await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#marks>[data-id]').count(),vorher+1);
+  const label=(await page.locator('#label').inputValue()).trim();assert.match(label,/^P\d+$/);
+  const tagText=async()=>{await pk.zeile(page,label);return (await page.locator(`.pl-item[data-label="${label}"] .pl-termin`).first().textContent()).trim();};
+  assert.equal(await tagText(),'20.08.','neue Probe von Hand: Ortstermin oben');
+  const karte=async v=>{await (await pk.zeile(page,label)).click();await page.locator('#termin-row').waitFor();if(v!==undefined)await page.locator('#marker-termin').selectOption(v);};
+  await karte();assert.equal(await page.locator('#marker-termin').inputValue(),'2026-08-20');
+  assert.deepEqual(await page.locator('#marker-termin option').evaluateAll(o=>o.map(x=>x.value)),['','2026-08-12','2026-08-20']);
+  // wie eine Probe von Hand aus 2.12.0 (ohne Ortstermin): blass, gelb, Knopf über der Probenliste und in ③
+  await karte('');assert.equal(await tagText(),'ohne Termin');assert.equal(await page.locator(`.pl-item[data-label="${label}"] .pl-termin`).first().getAttribute('title'),'von Hand gesetzt – Ortstermin in der Probenkarte wählen');
+  await page.locator('#termin-hand button').waitFor();if(process.env.ORTSTERMINE_DUMP)await page.locator('#termin2').screenshot({path:`${process.env.ORTSTERMINE_DUMP}/hand-ohne-termin.png`});assert.match(await page.locator('#termin-hand').textContent(),new RegExp(`Von Hand gesetzt, ohne Ortstermin: ${label} Dem 20\\.08\\. zuordnen`));
+  await openExport(page);await page.locator('#format').selectOption('pdf-a4');assert.match(await page.locator('#termin-fehlt').textContent(),new RegExp(`${label} \\(von Hand gesetzt`));
+  assert.equal(await page.locator('#termin-hand-3').isVisible(),true);if(process.env.ORTSTERMINE_DUMP)await page.locator('#termin').screenshot({path:`${process.env.ORTSTERMINE_DUMP}/hand-schritt3.png`});
+  await page.locator('#termin-hand-3 button').click();await page.waitForTimeout(150);assert.equal(await page.locator('#termin-hand-3').isVisible(),false);
+  assert.equal(await tagText(),'20.08.','ein Klick ordnet zu');assert.equal(await page.locator('#termin-hand').isVisible(),false);
+  await page.locator('#undo').click();await page.waitForTimeout(150);assert.equal(await tagText(),'ohne Termin','ein Rückgängig-Schritt');
+  await karte('2026-08-12');assert.equal(await tagText(),'12.08.','in der Probenkarte einem anderen Termin zuordnen');if(process.env.ORTSTERMINE_DUMP)await page.screenshot({path:`${process.env.ORTSTERMINE_DUMP}/hand-karte.png`});
+  await gespeichert(page);const pp2=JSON.parse(await fs(page,'text',[NAME,'_Spektron','PlanKit'],`Probenplan ${NAME}.probenplan`));nurBekannt(pp2);
+  const hm=[...pp2.markers,...(pp2.sheets||[]).flatMap(s=>s.markers||[])].find(m=>m.label===label);assert.equal(hm.datum,'2026-08-12','Ortstermin steht am Punkt');assert.equal(pp2.version,5,'Formatnummer bleibt');
+  assert.equal([...pp2.markers,...(pp2.sheets||[]).flatMap(s=>s.markers||[])].filter(m=>'datum' in m).length,1,'nur die Probe von Hand');
+  await karte();await page.locator('#delete').click();await page.waitForTimeout(150);await gespeichert(page);
  });
  geschrieben.plaene=await fs(page,'list',[NAME,PLAN]);
  if(process.env.ORTSTERMINE_DUMP){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir(process.env.ORTSTERMINE_DUMP,{recursive:true});
