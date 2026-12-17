@@ -2,10 +2,10 @@
 // „12.08. · 20.08. (Nachbeprobung) · Alle Termine“, dazu „frühere Termine: grau · ausblenden“. Gemerkt nur im Browser, je Projektordner
 // (wie der Anlagen-Titel) – nie in einer Datei. Vorwahl: der neueste Tag mit mindestens einer Probe, frühere grau (E6); ein Link
 // „mitteilung=m2“ aus der Projektzentrale wählt den Tag dieser Mitteilung vor (T11, nur lesen). Ein Termin: nichts davon ist sichtbar.
-import {sheetCount,sheetProject,type Project,type TerminKopf} from './model';
+import {sheetCount,sheetProject,punktDatum,type Marker,type Project,type TerminKopf} from './model';
 import {ansicht,ausMitteilung,gueltigeWahl,kurz,lang,mehrere,rolle,tagName,tage,terminKopf,vorwahl,zuordnen,type LkDaten,type Tag,type Wahl,type Zuordnung} from './termine';
 
-export interface TerminHooks {project():Project|null;projectData():Record<string,unknown>;folder():string|null;lk():LkDaten|null;changed():void}
+export interface TerminHooks {project():Project|null;projectData():Record<string,unknown>;folder():string|null;lk():LkDaten|null;changed():void;/** 2.13.0: Ortstermin an von Hand gesetzte Proben schreiben (ein Rückgängig-Schritt) */mutate?(fn:(p:Project)=>void):void}
 export interface Fehlt {label:string;grund:string}
 const KEY=(f:string)=>`plankit-termin:${f}`;
 const h=<K extends keyof HTMLElementTagNameMap>(tag:K,attrs:Record<string,string>={},text=''):HTMLElementTagNameMap[K]=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;return e;};
@@ -15,7 +15,7 @@ const nr=(l:string)=>Number(l.replace(/\D+/g,''))||0;
 export class TerminUI{
  private ordner:string|null=null;private eigen:Wahl|null=null;private link='';private linkAktiv=false;
  private felder:{tag:HTMLSelectElement;frueher:HTMLSelectElement;frueherFeld:HTMLElement;box:HTMLElement}[]=[];
- private satz3!:HTMLElement;private fehlt3!:HTMLElement;private hinweise2!:HTMLElement;
+ private satz3!:HTMLElement;private fehlt3!:HTMLElement;private hinweise2!:HTMLElement;private hand:HTMLElement[]=[];
  constructor(private hooks:TerminHooks){}
 
  /** Tage des Projekts (nur mit Projektordner – ohne ihn gibt es keine Projektdaten). */
@@ -28,7 +28,7 @@ export class TerminUI{
  /** Alle Proben des Projekts mit Zuordnung: gesetzte (je Plan) und offene. */
  proben(p:Project){
   const out:{label:string;sheet:number;offen:boolean;z:Zuordnung}[]=[];
-  for(let i=0;i<sheetCount(p);i++)for(const m of sheetProject(p,i).markers)if(m.kind==='sample')out.push({label:m.label,sheet:i,offen:false,z:this.zu(m.label,m.lab?.datum,!m.lab)});
+  for(let i=0;i<sheetCount(p);i++)for(const m of sheetProject(p,i).markers)if(m.kind==='sample')out.push({label:m.label,sheet:i,offen:false,z:this.zu(m.label,punktDatum(m),!m.lab)});
   for(const r of p.pending||[])out.push({label:r.label,sheet:-1,offen:true,z:this.zu(r.label,r.datum,false)});
   return out.sort((a,b)=>nr(a.label)-nr(b.label));
  }
@@ -67,11 +67,33 @@ export class TerminUI{
   const w=this.wahl();if(!w||w.tag==='alle')return [];
   return this.proben(p).filter(x=>!x.z.tag&&(x.offen?offen:blaetter.includes(x.sheet))).map(x=>({label:x.label,grund:x.z.grund}));
  }
+ /** 2.13.0: Ortstermin für eine neue Probe von Hand – der oben gewählte Tag; bei nur einem Ortstermin dessen Tag (falls später einer
+  *  dazukommt); bei „Alle Termine“ oder ohne Projektordner keiner (nie geraten – dann in der Probenkarte wählen). */
+ neuDatum():string{const w=this.wahl();if(w)return w.tag==='alle'?'':w.tag;const t=this.tage();return t.length===1?t[0].datum:'';}
+ /** Von Hand gesetzte Proben (alle Pläne) ohne Ortstermin – Kandidaten für „dem … zuordnen“. */
+ handOhne(p:Project):{label:string;id:string}[]{
+  const out:{label:string;id:string}[]=[];
+  for(let i=0;i<sheetCount(p);i++)for(const m of sheetProject(p,i).markers)if(m.kind==='sample'&&!m.lab&&!this.zu(m.label,m.datum,true).tag)out.push({label:m.label,id:m.id});
+  return out.sort((a,b)=>nr(a.label)-nr(b.label));
+ }
+ /** Alle von Hand gesetzten Proben ohne Ortstermin dem Tag tag zuordnen (ein Rückgängig-Schritt). */
+ handZuordnen(tag:string){const p=this.hooks.project();if(!p||!this.hooks.mutate||!this.tage().some(x=>x.datum===tag))return 0;const ids=new Set(this.handOhne(p).map(x=>x.id));if(!ids.size)return 0;
+  this.hooks.mutate(q=>{const alle:Marker[]=[...q.markers,...(q.sheets||[]).flatMap((s,i)=>i===(q.active??0)?[]:s.markers||[])];for(const m of alle)if(ids.has(m.id))m.datum=tag;});return ids.size;}
+ /** Knopf „P12, P13 dem 02.12. zuordnen“ (nur bei einem gewählten Tag und von Hand gesetzten Proben ohne Termin). */
+ private handKnopf(p:Project):HTMLElement|null{
+  const w=this.wahl();if(!w||w.tag==='alle'||!this.hooks.mutate)return null;const ohne=this.handOhne(p);if(!ohne.length)return null;
+  const box=h('div',{class:'pk-hand-termin'}),labels=liste(ohne.map(x=>x.label),6);
+  box.append(h('span',{},`Von Hand gesetzt, ohne Ortstermin: ${labels} `));
+  const b=h('button',{type:'button',class:'tb pk-hand-zuordnen','data-tag':w.tag},`${ohne.length===1?'Dem':'Alle dem'} ${kurz(w.tag)} zuordnen`);b.onclick=()=>this.handZuordnen(w.tag);box.append(b);
+  return box;
+ }
  /** Rückfrage vor der Ausgabe (T15): nennt Proben und Grund, sperrt nichts. true = ausgeben. */
  rueckfrage(f:Fehlt[],was:string):boolean{
   if(!f.length)return true;const w=this.wahl()!,tag=lang(w.tag);
   const zeilen=f.slice(0,12).map(x=>`• ${x.label}: ${x.grund}`).concat(f.length>12?[`• … und ${f.length-12} weitere`]:[]);
-  return window.confirm(`${f.length===1?'Diese Probe hat':'Diese Proben haben'} keinen Ortstermin und ${f.length===1?'fehlt':'fehlen'} in ${was} für den ${tag}:\n${zeilen.join('\n')}\n\nWeg: das Probenahmedatum in LabelKit berichtigen – oder oben „Alle Termine“ wählen.\n\nOK = trotzdem ausgeben\nAbbrechen = nicht ausgeben`);
+  const hand=f.some(x=>x.grund.startsWith('von Hand')),lk=f.some(x=>!x.grund.startsWith('von Hand'));
+  const weg=[...(lk?['das Probenahmedatum in LabelKit berichtigen']:[]),...(hand?[`von Hand gesetzte Proben in ② „… dem ${kurz(w.tag)} zuordnen“ (oder in der Probenkarte den Ortstermin wählen)`]:[])].join(', ');
+  return window.confirm(`${f.length===1?'Diese Probe hat':'Diese Proben haben'} keinen Ortstermin und ${f.length===1?'fehlt':'fehlen'} in ${was} für den ${tag}:\n${zeilen.join('\n')}\n\nWeg: ${weg} – oder oben „Alle Termine“ wählen.\n\nOK = trotzdem ausgeben\nAbbrechen = nicht ausgeben`);
  }
  /** Satz in ③: „Ausgabe für den Ortstermin am 20.08.2026 – 9 Proben, 13 frühere grau“. blaetter: Pläne der Ausgabe; offen: offene Proben mitzählen. */
  satz(p:Project,blaetter:number[],offen:boolean){
@@ -97,8 +119,8 @@ export class TerminUI{
    const wechsel=()=>this.waehlen({tag:tag.value,frueher:fr.value==='weg'?'weg':'grau'});tag.onchange=wechsel;fr.onchange=wechsel;
    this.felder.push({tag,frueher:fr,frueherFeld:frL,box});return box;
   };
-  const b3=feld('termin','pk-termin-3');this.satz3=h('p',{id:'termin-satz',class:'tiny'});this.fehlt3=h('p',{id:'termin-fehlt',class:'pk-warnung',hidden:''});b3.append(this.satz3,this.fehlt3);exportFeldVor.before(b3);
-  const b2=feld('termin2','pk-termin-2');this.hinweise2=h('div',{id:'termin-hinweise',class:'pk-warnung',hidden:''});b2.append(this.hinweise2);probenVor.before(b2);
+  const b3=feld('termin','pk-termin-3');this.satz3=h('p',{id:'termin-satz',class:'tiny'});this.fehlt3=h('p',{id:'termin-fehlt',class:'pk-warnung',hidden:''});const hand3=h('div',{id:'termin-hand-3',class:'pk-warnung',hidden:''});this.hand.push(hand3);b3.append(this.satz3,this.fehlt3,hand3);exportFeldVor.before(b3);
+  const b2=feld('termin2','pk-termin-2');this.hinweise2=h('div',{id:'termin-hinweise',class:'pk-warnung',hidden:''});const hand2=h('div',{id:'termin-hand',class:'pk-warnung',hidden:''});this.hand.push(hand2);b2.append(this.hinweise2,hand2);probenVor.before(b2);
  }
  private waehlen(w:Wahl){this.eigen=w;this.linkAktiv=false;if(this.ordner)try{localStorage.setItem(KEY(this.ordner),JSON.stringify(w));}catch{/* nur für diese Sitzung */}
   this.hooks.changed();}
@@ -111,7 +133,9 @@ export class TerminUI{
    if(f.tag.value!==w!.tag)f.tag.value=w!.tag;if(f.frueher.value!==w!.frueher)f.frueher.value=w!.frueher;
    f.frueherFeld.hidden=w!.tag==='alle'||t[0]?.datum===w!.tag;}
   if(!this.hinweise2)return;   // vor dem Aufbau
-  if(!an||!p){this.hinweise2.hidden=true;return;}
+  if(!an||!p){this.hinweise2.hidden=true;for(const e of this.hand)e.hidden=true;return;}
+  // 2.13.0: von Hand gesetzte Proben ohne Ortstermin – mit einem Knopf dem gewählten Tag zuordnen (② und ③)
+  {const k=this.handKnopf(p),sig=k?`${w!.tag}|${k.textContent}`:'';for(const e of this.hand){e.hidden=!k;if(e.dataset.sig!==sig){e.dataset.sig=sig;e.replaceChildren(...(k?[k.cloneNode(true) as HTMLElement]:[]));const b=e.querySelector('button');if(b)b.onclick=()=>this.handZuordnen(w!.tag);}}}
   // ③ Satz und gelbe Zeile, wenn Proben „ohne Termin“ fehlen würden (nennt sie, sperrt nichts – vor dem Ausgeben fragt PlanKit, T15)
   if(ausgabe&&this.satz3){
    const satz=[this.linkSatz(),this.satz(p,ausgabe.blaetter,ausgabe.offen),ausgabe.zusatz||''].filter(Boolean).join(' · ');if(this.satz3.textContent!==satz)this.satz3.textContent=satz;

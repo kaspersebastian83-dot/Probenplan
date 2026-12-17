@@ -37,7 +37,7 @@ export function zeilen(p:Project,wert:(m:Marker)=>string=()=>''):Zeile[]{
         out.push({datum:m.lab.datum,art:'platziert',label:m.label,id:m.id,sheet:i,raum,titel,probenart,shape:shapeOf(m),fire:false,wert:wert(m),suche:suche(m.label,m.raum,titel,probenart,m.lab.ref,m.note)});
       }else{
         const fire=m.kind==='fire',titel=fire?'Brandherd':(m.note||'Probenahmestelle');
-        out.push({vonHand:m.kind==='sample',art:'weitere',label:m.label,id:m.id,sheet:i,raum,titel,probenart:'',shape:shapeOf(m),fire,wert:'',suche:suche(m.label,m.raum,titel,m.note)});
+        out.push({vonHand:m.kind==='sample',datum:m.lab?undefined:m.datum,art:'weitere',label:m.label,id:m.id,sheet:i,raum,titel,probenart:'',shape:shapeOf(m),fire,wert:'',suche:suche(m.label,m.raum,titel,m.note)});
       }
     }
   }
