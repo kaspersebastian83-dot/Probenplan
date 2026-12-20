@@ -40,9 +40,19 @@ export async function closeExport(page){if(await page.evaluate(()=>document.body
 // Observe durable state for repeated assertions; project downloads are tested separately.
 // Ab 1.52 trägt die freie Sicherung den Vermerk browserKopie (nur Browser, nie in der Projektdatei) – für den Vergleich mit dem Projekt weglassen.
 export async function savedProject(page){
- await page.locator('#save-project').click({trial:true});
+ await page.locator('#save-project').click({trial:true}).catch(async e=>{throw Error(`„Speichern“ bleibt gesperrt: ${await appZustand(page)}`,{cause:e});});
  await page.locator('#saved').filter({hasText:'Lokal gesichert'}).waitFor({state:'attached'});
  return page.evaluate(()=>new Promise((resolve,reject)=>{const request=indexedDB.open('probenplan',1);request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result,read=db.transaction('projects').objectStore('projects').get('current');read.onsuccess=()=>{db.close();const r=read.result;if(r&&typeof r==='object'){const {browserKopie,...p}=r;resolve(p);}else resolve(r);};read.onerror=()=>{db.close();reject(read.error);};};}));
+}
+// Für Fehlermeldungen: woran „Speichern“ gesperrt sein kann. „Plan“ und „Öffnen“ hängen wie „Speichern“ an busy/Zuschneiden,
+// „Ausgeben“ an busy/Zuschneiden/Projekt – sind sie frei und nur „Speichern“ gesperrt, wurde die Leiste nach dem Ende einer Aktion nicht neu gezeichnet.
+export function appZustand(page){
+ return page.evaluate(()=>{const $=id=>document.getElementById(id),t=$('toast'),aus=id=>$(id)?($(id).disabled?'gesperrt':'frei'):'fehlt';
+  return JSON.stringify({speichern:aus('save-project'),plan:aus('load'),oeffnen:aus('open-project'),ausgeben:aus('export'),ausgebenText:$('export')?.textContent?.trim(),
+   rueckgaengig:aus('undo'),buehne:$('stage')?.dataset.mode||'',laden:$('import-status')?.hidden===false?$('import-status').textContent:'',willkommen:$('welcome')?.hidden===false,
+   schritt:document.body.dataset.pkSchritt,haupt:$('pk-haupt')?.dataset.aktion,meldung:t?(t.hidden?'(verborgen) ':'')+t.textContent:'',gespeichert:$('saved')?.textContent,
+   dialog:document.querySelector('dialog[open]')?.id||null,fokus:document.hasFocus(),sichtbar:document.visibilityState});
+ }).catch(e=>`Zustand nicht lesbar: ${e.message}`);
 }
 export async function downloadedProject(page){
  const pending=page.waitForEvent('download');await page.locator('#save-project').click();
