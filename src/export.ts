@@ -1,3 +1,4 @@
+import {planbildAusgabe} from './sketch';
 import {labeled,shownSVG,ensureInk} from './labels';
 import {bounds, floorName, markerSize, shapeOf, typeOf, starPath, trialOn, FIRE_RED, GRAU, GRAU_FARBE, SHAPES, SHAPE_NAMES, SURFACE_NAMES, TERMIN, TYPE_ORDER, type Project, type Shape, type Surface} from './model';
 import {grauText} from './termine';
@@ -5,6 +6,8 @@ import {loadImage} from './import';
 import {planMatrix,preparation} from './preparation';
 import {areaAnchor,areaCategories,areaSVG,palette} from './areas';
 import {rangeText,shortParameter,UNRATED,qualifierGroups,type Rated} from './results';
+/** Fußzeile auf jedem ausgegebenen Plan (2.14.0, Wortlaut Dr. S 22.12.2026). „Nicht maßstäblich“ wäre bei kalibrierten Plänen falsch. */
+export const PLAN_HINWEIS='Dieser Plan dient nur der Dokumentation der Probenahmestellen und -flächen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.';
 export function wrap(ctx:CanvasRenderingContext2D,text:string,width:number){
   const lines:string[]=[];let line='';
   for(const word of text.split(/\s+/)){if(line&&ctx.measureText(`${line} ${word}`).width<=width){line+=` ${word}`;continue;}if(line){lines.push(line);line='';}for(const char of word){if(line&&ctx.measureText(line+char).width>width){lines.push(line);line='';}line+=char;}}
@@ -64,7 +67,7 @@ export async function drawPlanContent(ctx:CanvasRenderingContext2D,p:Project,b:{
   await ensureInk(p.plan);p=labeled(p,rated);
   ctx.save();ctx.translate(x0,y0);ctx.scale(k,k);ctx.translate(-b.x,-b.y);
   ctx.beginPath();ctx.rect(0,0,p.plan.width,p.plan.height);ctx.clip();ctx.transform(...planMatrix(p.plan));
-  const source=preparation(p.plan),base=await loadImage(p.plan.data,'Der Grundriss');ctx.drawImage(base,0,0,source.sourceWidth,source.sourceHeight);
+  const source=preparation(p.plan),base=await loadImage(planbildAusgabe(p.plan),'Der Grundriss');ctx.drawImage(base,0,0,source.sourceWidth,source.sourceHeight);
   ctx.restore();
   const w=b.width*k,h=b.height*k;
   const overlay=`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w)}" height="${Math.ceil(h)}" viewBox="${b.x} ${b.y} ${b.width} ${b.height}">${areaSVG(p.areas||[],p.plan)}${p.markers.map(m=>shownSVG(p,m,false,0,rated?.fill.get(m.id))).join('')}</svg>`;
@@ -92,13 +95,17 @@ export function exportLayout(p:Project,longSide:number,rated?:Rated|null){
   p=labeled(p,rated);
   const hasLegend=!!(p.areas?.length||markerLegend(p)||grauLegende(p)||(rated&&(rated.groups.some(g=>g.scale)||rated.unrated.length||qualifierGroups(rated).length)));
   const b=contentBounds(p),unit=Math.max(b.width,b.height),pad=unit*.028;
-  const footer=unit*(hasLegend ? .14 : .12);
-  let width=Math.max(b.width+2*pad,unit*.6),height=b.height+2*pad+footer;
+  let width=Math.max(b.width+2*pad,unit*.6);
+  // Hinweiszeile(n) ganz unten in der Fußzeile; die Fußzeile wächst nur, wenn der Satz umbricht
+  const fs=unit*(hasLegend ? .019 : .0145),messen=document.createElement('canvas').getContext('2d');if(!messen)throw Error('Kein Bildspeicher verfügbar.');
+  messen.font=`${fs*.85}px Arial`;const hinweis=wrap(messen,PLAN_HINWEIS,width-2*pad);
+  const footer=Math.max(unit*(hasLegend ? .14 : .12),fs*(9+(hinweis.length-1)*1.1));
+  let height=b.height+2*pad+footer;
   const right=b.height>b.width,legendWidth=right?unit*.48:width-2*pad,legend=(hasLegend?legendLayout(p,legendWidth,unit*.019,rated):null);
   const legendX=right?width+pad:pad,legendY=right?pad:height+pad;
   if(legend){if(right){width+=legendWidth+2*pad;height=Math.max(height,legend.height+2*pad);}else height+=legend.height+2*pad;}
   const scale=longSide/Math.max(width,height);
-  return {b,pad,width,height,scale,pixelWidth:Math.round(width*scale),pixelHeight:Math.round(height*scale),footer,legend,legendX,legendY,legendWidth,planWidth:right&&legend?legendX-pad:width};
+  return {b,pad,width,height,scale,pixelWidth:Math.round(width*scale),pixelHeight:Math.round(height*scale),footer,legend,legendX,legendY,legendWidth,hinweis,planWidth:right&&legend?legendX-pad:width};
 }
 export async function exportImage(p:Project,longSide:number,format:'png'|'jpeg',rated?:Rated|null,extra=''):Promise<Blob>{
   await ensureInk(p.plan);p=labeled(p,rated);
@@ -110,7 +117,7 @@ export async function exportImage(p:Project,longSide:number,format:'png'|'jpeg',
     ctx.save();ctx.translate(l.pad-l.b.x,l.pad-l.b.y);
     // The original, sanitized SVG is decoded here at output scale by the canvas renderer.
     ctx.beginPath();ctx.rect(0,0,p.plan.width,p.plan.height);ctx.clip();ctx.transform(...planMatrix(p.plan));
-    const source=preparation(p.plan),base=await loadImage(p.plan.data);ctx.drawImage(base,0,0,source.sourceWidth,source.sourceHeight);
+    const source=preparation(p.plan),base=await loadImage(planbildAusgabe(p.plan));ctx.drawImage(base,0,0,source.sourceWidth,source.sourceHeight);
     ctx.restore();
     const overlay=`<svg xmlns="http://www.w3.org/2000/svg" width="${l.pixelWidth}" height="${l.pixelHeight}" viewBox="0 0 ${l.width} ${l.height}"><g transform="translate(${l.pad-l.b.x} ${l.pad-l.b.y})">${areaSVG(p.areas||[],p.plan)}${p.markers.map(m=>shownSVG(p,m,false,0,rated?.fill.get(m.id))).join('')}</g></svg>`;
     const url=URL.createObjectURL(new Blob([overlay],{type:'image/svg+xml'}));
@@ -124,6 +131,7 @@ export async function exportImage(p:Project,longSide:number,format:'png'|'jpeg',
     const ly=y+fs*5.6,r=fs*.6;ctx.strokeStyle='#17665e';ctx.lineWidth=fs*.13;ctx.beginPath();ctx.arc(l.pad+r,ly,r,0,2*Math.PI);ctx.stroke();
     ctx.fillText('P · Probenahmestelle',l.pad+fs*2,ly+fs*.35);
     const bx=l.pad+fs*18;ctx.fillStyle=FIRE_RED;ctx.fill(new Path2D(starPath(bx,ly,r*1.35)));ctx.fillStyle='#263b35';ctx.fillText('Brandherd',bx+fs*1.6,ly+fs*.35);
+    ctx.fillStyle='#3b4a46';ctx.font=`${fs*.85}px Arial`;l.hinweis.forEach((line,i)=>ctx.fillText(line,l.pad,y+fs*(7.8+i*1.1),l.planWidth-2*l.pad));
     if(l.legend)drawLegend(ctx,l.legend,l.legendX,l.legendY);
     const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Der Browser konnte das Bild nicht speichern.')),`image/${format}`,0.96));
     if(blob.size<100)throw Error('Der Bildexport ist leer.');return blob;

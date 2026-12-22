@@ -97,7 +97,7 @@ export function annexChecks(samples:AnnexSample[],photos:AnnexPhoto[],plans:{flo
     const unrated=samples.filter(s=>s.rating==='ohne Bewertung').map(s=>s.label);if(unrated.length)out.push({text:'Messwert ohne Einordnung (keine Skala für die Einheit oder Zahl nicht eindeutig)',ok:false,detail:list(unrated)});
   }else out.push({text:'Noch keine Laborwerte im Projekt',ok:false});
   const uncal=plans.filter(x=>!x.ratio).map(x=>x.floor||'Plan');
-  out.push(uncal.length?{text:'Lageplan ohne Maßstab (nicht kalibriert oder zu groß)',ok:false,detail:list(uncal)}:{text:'Alle Lagepläne in genormtem Maßstab',ok:true});
+  out.push(uncal.length?{text:'Lageplan ohne Maßstab (nicht kalibriert oder zu groß)',ok:false,detail:list(uncal)}:{text:'Alle Lagepläne mit Maßstabsangabe (ca.)',ok:true});
   if(photosChecked){
     const labels=new Set(samples.map(s=>s.label)),without=samples.filter(s=>!photos.some(f=>f.labels.includes(s.label))).map(s=>s.label);
     out.push(without.length?{text:'Proben ohne zugeordnetes Foto (FotoKit „Probe-Nr.“)',ok:false,detail:list(without)}:{text:'Jede Probe hat mindestens ein Foto',ok:true});
@@ -137,7 +137,7 @@ export function annexBlocks(a:AnnexInput):Block[]{
   a.plans.forEach((pl,i)=>{
     b.push(head(`1. Lageplan der Probenahmestellen${pl.floor?` – ${pl.floor}`:''}${a.plans.length>1?` (${i+1}/${a.plans.length})`:''}`));
     b.push({t:'image',data:pl.image.data,ext:pl.image.ext,widthMm:pl.widthMm,heightMm:pl.heightMm,alt:`Lageplan ${pl.floor}`,after:40});
-    b.push(small(`${pl.results?`Ergebniskarte: Proben eingefärbt nach ${param||'Messwert'} (Legende im Plan).`:'Probenplan.'} ${pl.ratio?`Maßstab 1:${pl.ratio.toLocaleString('de-DE')} – beim Drucken „Tatsächliche Größe“ (100 %) wählen.`:'Ohne Maßstab (Plan nicht kalibriert).'}`,{align:'center'}));
+    b.push(small(`${pl.results?`Ergebniskarte: Proben eingefärbt nach ${param||'Messwert'} (Legende im Plan).`:'Probenplan.'} ${pl.ratio?`Maßstab ca. 1:${pl.ratio.toLocaleString('de-DE')}.`:'Ohne Maßstab (Plan nicht kalibriert).'}`,{align:'center'}));
     if(pl.results&&pl.vorlaeufig)b.push(small(pl.vorlaeufig,{align:'center',color:'B3261E'}));
   });
 
