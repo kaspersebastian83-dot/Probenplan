@@ -17,15 +17,17 @@ async function ausgabe(page,format,framed=true){
  const r=await page.evaluate(()=>({texte:window.__texte,bilder:window.__bilder}));await closeExport(page);
  return {...r,alles:r.texte.map(t=>t.s).join(' ')};
 }
+/** Vor dem Laden: Texte und Planbilder mitschreiben, die auf die Ausgabe gezeichnet werden. */
+const mitschrift=()=>{try{localStorage.setItem('plankit-schnellskizze','0');}catch{}
+   window.__texte=[];window.__bilder=[];const P=CanvasRenderingContext2D.prototype,ft=P.fillText,di=P.drawImage;
+   P.fillText=function(s,x,y,...r){const m=this.getTransform();window.__texte.push({s:String(s),x:(m.a*x+m.e)/this.canvas.width,y:(m.d*y+m.f)/this.canvas.height,rechts:(m.a*(x+Math.min(this.measureText(s).width,r[0]??Infinity))+m.e)/this.canvas.width});return ft.call(this,s,x,y,...r);};
+   P.drawImage=function(img,...r){if(img instanceof HTMLImageElement&&img.src.startsWith('data:image/svg+xml;base64,'))window.__bilder.push(img.src);return di.call(this,img,...r);};};
 const engines=(process.env.ENGINES||'chromium,webkit').split(',');
 for(const engine of engines){
  const browser=await ({chromium,webkit}[engine]).launch();
  try{
   const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
-  await context.addInitScript(()=>{try{localStorage.setItem('plankit-schnellskizze','0');}catch{}
-   window.__texte=[];window.__bilder=[];const P=CanvasRenderingContext2D.prototype,ft=P.fillText,di=P.drawImage;
-   P.fillText=function(s,x,y,...r){const m=this.getTransform();window.__texte.push({s:String(s),x:(m.a*x+m.e)/this.canvas.width,y:(m.d*y+m.f)/this.canvas.height,rechts:(m.a*(x+Math.min(this.measureText(s).width,r[0]??Infinity))+m.e)/this.canvas.width});return ft.call(this,s,x,y,...r);};
-   P.drawImage=function(img,...r){if(img instanceof HTMLImageElement&&img.src.startsWith('data:image/svg+xml;base64,'))window.__bilder.push(img.src);return di.call(this,img,...r);};});
+  await context.addInitScript(mitschrift);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
   await page.locator('#welcome-sketch').click();await page.locator('#sketch-actions').waitFor();
   await drag(page,[100,100],[620,560]);await page.locator('#sketch-name').fill('Wohnen');await page.locator('#sketch-name').press('Tab');
@@ -45,6 +47,20 @@ for(const engine of engines){
   });
   await check(`${engine}: die Ausgabe ändert das Projekt nicht`,async()=>{
    assert.match(svgVon((await savedProject(page)).plan.data),/>23,9 m²</);
+  });
+  // Hoher, schmaler Plan: die Word-Anlage nimmt die Seitenleiste, das Planfeld ist nur gut 76 mm breit – der umbrochene Hinweis
+  // muss trotzdem im 6-mm-Rand unter dem Plan bleiben (Blatt 159 × 192 mm, Rahmen 0,3 mm).
+  await check(`${engine}: Word-Anlage mit schmalem Planfeld – Hinweis bleibt unter dem Plan`,async()=>{
+   const c2=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});await c2.addInitScript(mitschrift);
+   const p2=await c2.newPage();p2.on('pageerror',e=>errors.push(e.message));await p2.goto(base);
+   await p2.locator('#welcome-sketch').click();await p2.locator('#sketch-actions').waitFor();
+   await drag(p2,[100,20],[200,680]);await p2.locator('#sketch-done').click();
+   await pk.modus(p2,'sample');{const q=await toScreen(p2,150,250);await p2.mouse.click(q.x,q.y);}
+   const r=await ausgabe(p2,'anlage'),zeilen=r.texte.filter(t=>t.s.length>12&&HINWEIS.includes(t.s));
+   assert.ok(r.alles.includes(HINWEIS));assert.ok(zeilen.length>1,`umbrochen: ${JSON.stringify(zeilen)}`);
+   assert.ok(zeilen.every(t=>t.rechts*159<=76.7),`im schmalen Planfeld: ${JSON.stringify(zeilen)}`);
+   const erste=191.7-Math.min(...zeilen.map(t=>t.y))*192;assert.ok(erste<=4.6,`erste Zeile ${erste.toFixed(2)} mm über dem Feldrand`);
+   await c2.close();
   });
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

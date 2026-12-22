@@ -93,8 +93,10 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
   ctx.save();ctx.beginPath();ctx.rect(L.plan.x*k,L.plan.y*k,L.plan.w*k,L.plan.h*k);ctx.clip();
   await drawPlanContent(ctx,p,b,x0*k,y0*k,L.mmPerUnit*k,rated);ctx.restore();
   // Hinweis unten im Planfeld: liegt im 6-mm-Rand um den Plan – Größe, Lage und Maßstab des Plans ändern sich dadurch nicht.
-  {const size=fs*.86;ctx.font=`${size*k}px Arial`;const lines=wrap(ctx,PLAN_HINWEIS,(L.plan.w-2*PAD)*k);
-    for(const [i,l] of lines.entries())text(l,L.plan.x+PAD,L.plan.y+L.plan.h-1.6-(lines.length-1-i)*size*1.15,size,{color:'#3b4a46',max:L.plan.w-2*PAD});}
+  // Schmales Planfeld (Anlage mit Seitenleiste): Schrift so weit verkleinern, bis alle Zeilen in den Rand passen und nie über dem Plan stehen.
+  {const unten=1.6,hoch=(n:number,size:number)=>unten+(n-1)*size*1.15+size*.75;let size=fs*.86,lines:string[];
+    for(;;size-=.05){ctx.font=`${size*k}px Arial`;lines=wrap(ctx,PLAN_HINWEIS,(L.plan.w-2*PAD)*k);if(hoch(lines.length,size)<=2*PAD-.2||size<=1.4)break;}
+    for(const [i,l] of lines.entries())text(l,L.plan.x+PAD,L.plan.y+L.plan.h-unten-(lines.length-1-i)*size*1.15,size,{color:'#3b4a46',max:L.plan.w-2*PAD});}
   // Rahmen und Felder.
   line(.5);ctx.strokeRect(L.frame.x*k,L.frame.y*k,L.frame.w*k,L.frame.h*k);
   line(.35);
