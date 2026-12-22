@@ -63,7 +63,7 @@ function objectSVG(o:PlanObject){
   return `${form} fill="${OBJECT_FILL}" stroke="${OBJECT_STROKE}" stroke-width="3"/>`+(text?`<text x="${cx}" y="${r2(cy+fs*.35)}"${vertical?` transform="rotate(-90 ${cx} ${cy})"`:''} font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(text)}</text>`:'');
 }
 /** SVG der Skizze: Räume, Objekte (unter den Wandlinien), Wände mit Wandstärke, Türen (Aufschlag) und Fenster, Raumname mit Fläche, freier Text. */
-export function sketchSVG(s:Sketch){
+export function sketchSVG(s:Sketch,ohneFlaeche=false){
   const fills=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.fire?FIRE_FILL:'#ffffff'}"/>`).join('');
   const objects=(s.objects||[]).map(objectSVG).join('');
   const walls=s.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#1f1f1f" stroke-width="${WALL}" stroke-linejoin="miter"/>`).join('')
@@ -74,7 +74,7 @@ export function sketchSVG(s:Sketch){
     return `<g transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${r2(o.a)})">${gap}${body}</g>`;}).join('');
   const names=s.rooms.map(r=>{const fs=roomFont(r),sub=Math.round(fs*.7);
     const second=r.fire?`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+fs*1.05}" font-family="${FONT}" font-size="${sub}" font-weight="700" text-anchor="middle" fill="${FIRE_TEXT}">BRANDRAUM</text>`
-      :s.schematic?'':`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+fs*1.05}" font-family="${FONT}" font-size="${sub}" text-anchor="middle" fill="#666666">${area(r)} m²</text>`;
+      :s.schematic||ohneFlaeche?'':`<text x="${r.x+r.w/2}" y="${r.y+r.h/2+fs*1.05}" font-family="${FONT}" font-size="${sub}" text-anchor="middle" fill="#666666">${area(r)} m²</text>`;
     return `<text x="${r.x+r.w/2}" y="${r.y+r.h/2}" font-family="${FONT}" font-size="${fs}" text-anchor="middle" fill="#2b2b2b">${esc(r.name)}</text>${second}`;}).join('');
   const texts=s.texts.map(t=>`<text x="${t.x}" y="${t.y+t.size*.35}" font-family="${FONT}" font-size="${t.size}" text-anchor="middle" fill="#2b2b2b">${esc(t.text)}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="${s.width}" height="${s.height}" fill="#ffffff"/>${fills}${objects}${walls}${openings}${names}${texts}${s.schematic?stamp(s):''}</svg>`;
@@ -91,6 +91,9 @@ export function sketchPlan(s:Sketch,keep?:Plan):Plan{
   return {name:keep?.name||'Skizze',width:s.width,height:s.height,data:dataURL(sketchSVG(s)),vector:true,sketch:cloneSketch(s),...(s.schematic?{}:{calibration:{units:100,meters:1}}),
     ...(keep?.markerScale!==undefined?{markerScale:keep.markerScale}:{}),...(keep?.autoLabels!==undefined?{autoLabels:keep.autoLabels}:{}),...(keep?.valueLabels!==undefined?{valueLabels:keep.valueLabels}:{}),...(keep?.surfaceBars!==undefined?{surfaceBars:keep.surfaceBars}:{}),...(keep?.north!==undefined?{north:keep.north}:{})};
 }
+
+/** Planbild für die Ausgabe (2.14.0): Skizzen ohne m² je Raum – der Plan ist keine Flächenermittlung. In der App bleiben die m² stehen. */
+export const planbildAusgabe=(p:Plan)=>p.sketch&&!p.sketch.schematic?dataURL(sketchSVG(p.sketch,true)):p.data;
 
 /* ---------- Räume ---------- */
 /** Raster und Kanten anderer Räume (bis tol cm) – Wandkante vor Raster. */

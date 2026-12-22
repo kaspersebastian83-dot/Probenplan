@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.14.0 – 22. Dezember 2026 · Hinweiszeile „nicht für Maß-, Flächen- oder Mengenermittlungen“
+
+Anlass (Wunsch Dr. S, 22.12.2026): Der Probenplan dokumentiert die Probenahmestellen; er soll nicht als Grundlage für Flächenberechnungen benutzt werden.
+
+- **Hinweiszeile** unten im Plan: „Dieser Plan dient nur der Dokumentation der Probenahmestellen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.“ – auf PDF A4/A3, Bild mit und ohne Schriftfeld und den Planseiten der Word-Anlage, bei Probenplan und Ergebniskarte. Auf dem Druckblatt liegt sie im vorhandenen Rand um den Plan: Größe, Lage und gewählter Maßstab bleiben gleich.
+- **Kein Widerspruch mehr auf dem Blatt:** „Maßstab ca. 1:100“ statt „Maßstab 1:100“ (Maßstabsfeld, Schriftfeld, Bildunterschrift der Anlage); der Druckhinweis „Tatsächliche Größe“ steht nur noch in Kurzanleitung und README; Skizzen erscheinen in der Ausgabe ohne m² je Raum. In PlanKit selbst bleiben die m² stehen, auch bei schon gespeicherten Skizzen ändert sich die Datei nicht.
+- Unverändert: Maße, die im importierten Grundriss selbst stehen. „Nicht maßstäblich“ steht bewusst nicht im Satz – bei kalibrierten Plänen wäre das falsch.
+- Test: `tests/planhinweis.mjs`.
+
 ## 2.13.0 – 17. Dezember 2026 · Probe von Hand gehört zum gewählten Ortstermin
 
 Anlass (Rückmeldung 17.12.2026): In einem Projekt mit mehreren Ortsterminen waren von Hand gesetzte Proben (z. B. Raumluft-Messpunkte) immer „ohne Termin“ – in ② blass, in der Ausgabe für einen Termin fehlten sie. Grund war Regel T16 aus 2.7.0: eine Probe von Hand hat kein Probenahmedatum. Den Weg aus der Rückfrage („Datum in LabelKit berichtigen“) gibt es für sie nicht, nur „Alle Termine“.

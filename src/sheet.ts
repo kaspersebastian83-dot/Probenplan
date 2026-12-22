@@ -2,7 +2,7 @@ import {labeled} from './labels';
 // Druckblatt A4/A3: Plan in genormtem Maßstab, Legende, Nordpfeil, Maßstabsleiste und Schriftfeld.
 // Alle Maße in Millimetern; gerendert wird mit fester Auflösung, sodass 1 mm auf dem Blatt exakt stimmt.
 import {floorName,metersPerUnit,northAngle,starPath,FIRE_RED,TERMIN,type Project} from './model';
-import {contentBounds,drawLegend,drawPlanContent,legendLayout,wrap} from './export';
+import {PLAN_HINWEIS,contentBounds,drawLegend,drawPlanContent,legendLayout,wrap} from './export';
 import {loadImage} from './import';
 import type {Rated} from './results';
 import {vorlaeufigeBerichteAufPlan,vorlaeufigText} from './lab-provenance';
@@ -92,6 +92,9 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
   const b=L.bounds,w=b.width*L.mmPerUnit,h=b.height*L.mmPerUnit,x0=L.plan.x+(L.plan.w-w)/2,y0=L.plan.y+(L.plan.h-h)/2;
   ctx.save();ctx.beginPath();ctx.rect(L.plan.x*k,L.plan.y*k,L.plan.w*k,L.plan.h*k);ctx.clip();
   await drawPlanContent(ctx,p,b,x0*k,y0*k,L.mmPerUnit*k,rated);ctx.restore();
+  // Hinweis unten im Planfeld: liegt im 6-mm-Rand um den Plan – Größe, Lage und Maßstab des Plans ändern sich dadurch nicht.
+  {const size=fs*.86;ctx.font=`${size*k}px Arial`;const lines=wrap(ctx,PLAN_HINWEIS,(L.plan.w-2*PAD)*k);
+    for(const [i,l] of lines.entries())text(l,L.plan.x+PAD,L.plan.y+L.plan.h-1.6-(lines.length-1-i)*size*1.15,size,{color:'#3b4a46',max:L.plan.w-2*PAD});}
   // Rahmen und Felder.
   line(.5);ctx.strokeRect(L.frame.x*k,L.frame.y*k,L.frame.w*k,L.frame.h*k);
   line(.35);
@@ -117,12 +120,11 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
       ctx.font=`bold ${3*k}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';const t=-(r+2.6);ctx.translate(0,t*k);ctx.rotate(-north*Math.PI/180);ctx.fillText('N',0,0);ctx.restore();ctx.textBaseline='alphabetic';x=cx+r+5;}
     const room=L.ns.x+L.ns.w-PAD-x;
     if(L.ratio){const bar=scaleBar(L.ratio,Math.min(room-6,90)),seg=bar.mm/bar.segments,top=cy-1.6,hgt=2;
-      text(`Maßstab 1:${L.ratio.toLocaleString('de-DE')}`,x,top-3.4,fs*1.05,{bold:true});
+      text(`Maßstab ca. 1:${L.ratio.toLocaleString('de-DE')}`,x,top-3.4,fs*1.05,{bold:true});
       for(let i=0;i<bar.segments;i++){ctx.fillStyle=i%2?'#fff':ink;ctx.fillRect((x+i*seg)*k,top*k,seg*k,hgt*k);}
       line(.25);ctx.strokeRect(x*k,top*k,bar.mm*k,hgt*k);
       const labelEvery=seg>=7?1:seg*2>=7?2:bar.segments;
       for(let i=0;i<=bar.segments;i++)if(i%labelEvery===0||i===bar.segments)text(i===bar.segments?`${de(bar.meters)} m`:de(bar.meters/bar.segments*i),x+i*seg,top+hgt+3.2,fs*.85,{align:i===0?'left':'center'});
-      text(L.paper==='bild'?'1:N gilt bei Wiedergabe in A4-Größe; die Leiste gilt immer':'Drucken mit „Tatsächliche Größe“ (100 %)',x,top+hgt+7.2,fs*.72,{color:muted,max:room});
     }else{text('Ohne Maßstab',x,cy-1,fs*1.05,{bold:true});text('Plan nicht kalibriert – Strecke messen in der Liste',x,cy+3,fs*.8,{color:muted,max:room});}
   }
   // Schriftfeld.
@@ -141,7 +143,7 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
     if(termin?.wert){field('Objekt',info.objekt,T.x,y,T.w-tw);field(termin.feld,termin.wert,T.x+T.w-tw,y,tw);ctx.beginPath();ctx.moveTo((T.x+T.w-tw)*k,y*k);ctx.lineTo((T.x+T.w-tw)*k,(y+rowH)*k);ctx.stroke();}
     else field('Objekt',info.objekt,T.x,y,T.w);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.moveTo((T.x+half)*k,y*k);ctx.lineTo((T.x+half)*k,(T.y+T.h)*k);ctx.stroke();
     field('Gutachten-Nr.',p.report,T.x,y,half);field('Datum',p.date?p.date.split('-').reverse().join('.'):'',T.x+half,y,half);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.stroke();
-    field('Maßstab',L.ratio?`M 1:${L.ratio.toLocaleString('de-DE')}${L.paper==='bild'?' (bei A4)':''}`:'ohne (nicht kalibriert)',T.x,y,half);
+    field('Maßstab',L.ratio?`M ca. 1:${L.ratio.toLocaleString('de-DE')}${L.paper==='bild'?' (bei A4)':''}`:'ohne (nicht kalibriert)',T.x,y,half);
     field('Blatt',L.paper==='anlage'?`Anlage${info.pages>1?` · Plan ${info.page}/${info.pages}`:''}`:L.paper==='bild'?`Bild${info.pages>1?` · Plan ${info.page}/${info.pages}`:''}`:`${PAPERS[L.paper].label} ${L.landscape?'quer':'hoch'}${info.pages>1?` · ${info.page}/${info.pages}`:''}`,T.x+half,y,half);
   }
   return canvas;
