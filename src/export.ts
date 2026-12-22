@@ -7,7 +7,7 @@ import {planMatrix,preparation} from './preparation';
 import {areaAnchor,areaCategories,areaSVG,palette} from './areas';
 import {rangeText,shortParameter,UNRATED,qualifierGroups,type Rated} from './results';
 /** Fußzeile auf jedem ausgegebenen Plan (2.14.0, Wortlaut Dr. S 22.12.2026). „Nicht maßstäblich“ wäre bei kalibrierten Plänen falsch. */
-export const PLAN_HINWEIS='Dieser Plan dient nur der Dokumentation der Probenahmestellen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.';
+export const PLAN_HINWEIS='Dieser Plan dient nur der Dokumentation der Probenahmestellen und -flächen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.';
 export function wrap(ctx:CanvasRenderingContext2D,text:string,width:number){
   const lines:string[]=[];let line='';
   for(const word of text.split(/\s+/)){if(line&&ctx.measureText(`${line} ${word}`).width<=width){line+=` ${word}`;continue;}if(line){lines.push(line);line='';}for(const char of word){if(line&&ctx.measureText(line+char).width>width){lines.push(line);line='';}line+=char;}}

@@ -5,7 +5,7 @@ import {chromium,webkit,savedProject,openExport,closeExport} from './runtime.mjs
 import assert from 'node:assert/strict';
 const base=process.env.TEST_URL||'http://localhost:4173';
 async function check(name,fn){await fn();console.log(`OK ${name}`);}
-const HINWEIS='Dieser Plan dient nur der Dokumentation der Probenahmestellen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.';
+const HINWEIS='Dieser Plan dient nur der Dokumentation der Probenahmestellen und -flächen. Er ist nicht maßgenau und nicht für Maß-, Flächen- oder Mengenermittlungen geeignet.';
 const toScreen=(page,x,y)=>page.locator('#drawing').evaluate((el,[x,y])=>{const q=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return {x:q.x,y:q.y};},[x,y]);
 async function drag(page,a,b){const p=await toScreen(page,...a),q=await toScreen(page,...b);await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move((p.x+q.x)/2,(p.y+q.y)/2,{steps:3});await page.mouse.move(q.x,q.y,{steps:3});await page.mouse.up();}
 const svgVon=d=>Buffer.from(d.split(',')[1],'base64').toString('utf8');
