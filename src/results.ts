@@ -44,18 +44,6 @@ export function labQualifier(raw:string):LabQualifier{
  if(t.startsWith('<')){const limit=labNumber(t.slice(1));return Number.isFinite(limit)&&limit>=0?'below':'unrated';}
  return Number.isFinite(labNumber(raw))?'measured':'unrated';
 }
-/** Die 16 EPA-PAK, Schreibweisen wie in BerichtKit (bericht-bewertung.js, PAK_16 – dort gleich halten). */
-const PAK_16=[/^naphthal/,/^acenaphthyl/,/^acenaphthen/,/^fluoren/,/^phenanthr/,/^anthrac/,/^fluoranth/,/^pyren/,/^benzo?aanthr/,/^chrys/,
- /^benzo?b(?:j)?fluoranth/,/^benzo?kfluoranth/,/^benzo?apyr/,/^indeno?123cdpyr/,/^dibenzo?ahanthr/,/^benzo?ghiperyl/];
-/** Σ16 EPA-PAK „(n.b.)“ heißt bei Eurofins „nicht berechenbar“: alle 16 Einzelverbindungen liegen unter der BG (2.14.1).
- *  Gilt nur, wenn das aus den Einzelwerten derselben Probe hervorgeht: jede der 16 in der Einheit der Summe vorhanden und
- *  alle Angaben dazu „< BG“ oder „n. n.“. Sonst bleibt die Bedeutung offen. */
-export function pakSummeUnterBG(summe:Wert,werte:Wert[]|undefined):boolean{
- if(!SUMME.test(summe.p.trim())||labQualifier(summe.r)!=='notDetermined')return false;
- const einheit=(u:string)=>u.replace(/μ/g,'µ').replace(/²/g,'2').replace(/\s+/g,'').toLowerCase();
- return PAK_16.every(re=>{const w=(werte||[]).filter(x=>re.test(x.p.toLowerCase().replace(/[^a-z0-9]/g,'')));
-  return w.some(x=>einheit(x.u)===einheit(summe.u))&&w.every(x=>['below','notDetected'].includes(labQualifier(x.r)));});
-}
 export const belowLimit=(raw:string)=>labQualifier(raw)==='below';
 export const BELOW_LIMIT='#749bb5';
 export const NOT_DETECTED='#8b83a8';
@@ -143,6 +131,18 @@ export function hauptwert(werte:Wert[]|undefined):Wert|undefined{
 }
 export const istAuto=(parameter:string|undefined)=>parameter===AUTO_PARAM;
 /* ===== Ende Automatisch ===== */
+/** Die 16 EPA-PAK, Schreibweisen wie in BerichtKit (bericht-bewertung.js, PAK_16 – dort gleich halten). */
+const PAK_16=[/^naphthal/,/^acenaphthyl/,/^acenaphthen/,/^fluoren/,/^phenanthr/,/^anthrac/,/^fluoranth/,/^pyren/,/^benzo?aanthr/,/^chrys/,
+ /^benzo?b(?:j)?fluoranth/,/^benzo?kfluoranth/,/^benzo?apyr/,/^indeno?123cdpyr/,/^dibenzo?ahanthr/,/^benzo?ghiperyl/];
+/** Σ16 EPA-PAK „(n.b.)“ heißt bei Eurofins „nicht berechenbar“: alle 16 Einzelverbindungen liegen unter der BG (2.14.1).
+ *  Gilt nur, wenn das aus den Einzelwerten derselben Probe hervorgeht: jede der 16 in der Einheit der Summe vorhanden und
+ *  alle Angaben dazu „< BG“ oder „n. n.“. Sonst bleibt die Bedeutung offen. */
+export function pakSummeUnterBG(summe:Wert,werte:Wert[]|undefined):boolean{
+ if(!SUMME.test(summe.p.trim())||labQualifier(summe.r)!=='notDetermined')return false;
+ const einheit=(u:string)=>u.replace(/μ/g,'µ').replace(/²/g,'2').replace(/\s+/g,'').toLowerCase();
+ return PAK_16.every(re=>{const w=(werte||[]).filter(x=>re.test(x.p.toLowerCase().replace(/[^a-z0-9]/g,'')));
+  return w.some(x=>einheit(x.u)===einheit(summe.u))&&w.every(x=>['below','notDetected'].includes(labQualifier(x.r)));});
+}
 export function valueOf(m:Marker,parameter:string):Wert|undefined{return wertFuer(m.lab?.werte,parameter);}
 /** Index der Kategorie: letzte Kategorie, deren „ab“-Wert erreicht ist (wie in FotoKit). */
 export function rate(scale:Scale|undefined,value:number){if(!scale?.cats.length||!Number.isFinite(value)||value<0)return -1;let index=0;scale.cats.forEach((c,i)=>{if(i>0&&stufeErreicht(c,value))index=i;});return index;}
