@@ -51,6 +51,7 @@ export function bohrkernNummern(daten:unknown){
   return map;
 }
 
+const PAK_UNTER_BG='PAK unter BG';
 /** Einordnung je Probe als Text (Kategorie der Skala, „unter BG“, „n.n.“ … oder leer ohne Wert). */
 function ratingTexts(rated:Rated){
   const out=new Map<string,string>();
@@ -58,6 +59,7 @@ function ratingTexts(rated:Rated){
   for(const l of rated.below)out.set(l,'unter BG');
   for(const l of rated.notDetected)out.set(l,'n. n.');
   for(const l of rated.notDetermined)out.set(l,'n. b.');
+  for(const l of rated.pakBelow)out.set(l,PAK_UNTER_BG);
   for(const l of rated.unrated)out.set(l,'ohne Bewertung');
   return out;
 }
@@ -153,7 +155,7 @@ export function annexBlocks(a:AnnexInput):Block[]{
     rows.push({cells:[{text:s.label,b:true},...(floors?[{text:s.placed?s.floor||'–':'nicht im Plan'}]:[]),{text:stelle},{text:s.art},{text:deDate(s.datum)},{text:s.labNr},
     {text:s.value?`${s.value.r} ${s.value.u}`.trim():''},{text:s.rating.replace(/\//g,'/\u200B')}]});}   // „erreicht/überschritten“ bricht am Schrägstrich
   b.push({t:'table',widths:w,rows,size:8.5});
-  b.push(small('Messwerte unverändert in der Schreibweise des Prüfberichts. BG = Bestimmungsgrenze, n. n. = nicht nachgewiesen, n. b. = nicht bestimmt. Keine Werte zwischen den Probenahmestellen interpoliert oder hochgerechnet.',{before:80}));
+  b.push(small('Messwerte unverändert in der Schreibweise des Prüfberichts. BG = Bestimmungsgrenze, n. n. = nicht nachgewiesen, n. b. = nicht bestimmt. '+(a.samples.some(s=>s.rating===PAK_UNTER_BG)?`${PAK_UNTER_BG}: Summe laut Prüfbericht nicht berechenbar (n.b.), alle 16 Einzelverbindungen unterhalb der Bestimmungsgrenze. `:'')+'Keine Werte zwischen den Probenahmestellen interpoliert oder hochgerechnet.',{before:80}));
   for(const n of a.scaleNotes)b.push(small(`Einordnung · ${n}`));
   if(a.scaleNotes.length)b.push(small('Die Einordnung ist eine Zuordnung zur angegebenen Skala und ersetzt nicht die Bewertung im Gutachtentext.'));
   if(a.vorlaeufig)b.push(small(a.vorlaeufig,{color:'B3261E'}));
