@@ -1,6 +1,6 @@
 # Änderungen
 
-## 2.14.1 – 28. Dezember 2026 · Asbestgehalt „0 %“ ist kein Nachweis
+## 2.14.2 – 28. Dezember 2026 · Asbestgehalt „0 %“ ist kein Nachweis
 
 Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
 
