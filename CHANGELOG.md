@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.14.2 – 28. Dezember 2026 · Asbestgehalt „0 %“ ist kein Nachweis
+
+Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
+
+- `asbestBefund` (`src/results.ts`) gleich in ResultKit 2.9.1, GlasKit 1.6.6, BerichtKit 1.38.3 und LagerKit 0.5.2; RundgangKit rechnete schon so.
+- Test: `tests/chlorid.mjs`.
+
 ## 2.14.1 – 28. Dezember 2026 · „PAK unter Bestimmungsgrenze (n.b.)“ statt „Bedeutung prüfen“
 
 Anlass (Rückfrage Dr. S, 28.12.2026): Braune Punkte hießen „Nicht bestimmt / Bedeutung prüfen (n.b.)“. Bei der PAK-Summe steht „(n.b.)“ im Prüfbericht für „nicht berechenbar“, wenn alle 16 Einzelverbindungen unter der Bestimmungsgrenze liegen – zu prüfen ist dann nichts.

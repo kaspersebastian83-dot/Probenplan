@@ -110,12 +110,13 @@ const SUMME=/^(?:Summe|Σ)\s*16\s*EPA[-– ]?PAK/i,CHLORID=/^Chlorid\b/i;
 const ASBEST=/asbest|chrysotil|amosit|krokydolith|tremolit|aktinolith|anthophyllit/i;
 const POSITIV=/nachgewiesen|positiv|enthalten|gefunden|^ja$|chrysotil|amosit|krokydolith|tremolit|aktinolith|anthophyllit/i,NEGATIV=/nicht|kein|negativ|n\.\s*n\.|^<|unter/i;
 const GEHALT=/^asbestgehalt\b/i,ART=/^asbest(?:art)?\b/i;
+const NULLGEHALT=/^0+(?:[.,]0+)?\s*%?$/;   // „0 %“ ist kein Nachweis (Dr. S, 28.12.2026); eine genannte Asbestart zählt weiter
 /** Asbest-Befund wie in ResultKit (src/uebersicht.ts, asbestBefund – dort gleich halten). */
 export function asbestBefund(werte:Wert[]):{text:string;gefunden:boolean}|null{
  const a=werte.filter(w=>ASBEST.test(w.p)&&!/^[-–—]?$/.test(w.r.trim()));if(!a.length)return null;
  const teil=(w:Wert)=>GEHALT.test(w.p.trim())?`${w.r.trim()}${w.u.trim()&&/\d/.test(w.r)?` ${w.u.trim()}`:''}`:ART.test(w.p.trim())?w.r.trim():`${w.p.trim()}: ${w.r.trim()}`;
  const sortiert=[...a.filter(w=>!GEHALT.test(w.p.trim())),...a.filter(w=>GEHALT.test(w.p.trim()))];
- const gehaltPositiv=(w:Wert)=>GEHALT.test(w.p.trim())&&/\d/.test(w.r)&&!/^\s*</.test(w.r)&&!NEGATIV.test(w.r.trim());
+ const gehaltPositiv=(w:Wert)=>GEHALT.test(w.p.trim())&&/\d/.test(w.r)&&!/^\s*</.test(w.r)&&!NEGATIV.test(w.r.trim())&&!NULLGEHALT.test(w.r.trim());
  return {text:[...new Set(sortiert.map(teil))].join(' · '),gefunden:a.some(w=>(POSITIV.test(w.r.trim())&&!NEGATIV.test(w.r.trim()))||gehaltPositiv(w))};
 }
 /** Parametername des Asbest-Befunds in der Ergebniskarte (kein Laborparameter – fasst Asbestart und -gehalt zusammen). */
