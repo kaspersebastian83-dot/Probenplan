@@ -37,7 +37,7 @@ ok('Eurofins liefert Chlorid je Probe und je Fläche (Reihenfolge wechselt): bew
  assert.equal(rate(scaleFor({scales:{}},P,'mg/m²').scale,199),2,'199 mg/m² = 19,9 µg/cm² → oberhalb');
 });
 // Automatisch – je Probenart: PAK, Chlorid und Asbest auf einer Karte.
-{const {rateMarkers,prepare,AUTO_PARAM,hauptwert,paramUnits}=await import('../src/results.ts');
+{const {rateMarkers,prepare,AUTO_PARAM,hauptwert,paramUnits,asbestBefund}=await import('../src/results.ts');
  const SUM='Summe 16 EPA-PAK exkl. BG',mk=(label,werte,typ)=>({id:label,kind:'sample',label,note:'',x:1,y:1,lx:1,ly:1,...(typ?{typ}:{}),lab:{ref:label,desc:'',werte}});
  const plan=()=>({format:'probenplan',version:4,plan:{name:'x',width:100,height:100,data:''},nextSample:9,nextFire:1,report:'',date:'',markers:[
   mk('P1',[{p:SUM,r:'45',u:'µg/m²'},{p:'Benzo[a]pyren',r:'3',u:'µg/m²'}],'PAK'),mk('P2',[{p:SUM,r:'4',u:'µg/m²'}]),
@@ -51,6 +51,11 @@ ok('Eurofins liefert Chlorid je Probe und je Fläche (Reihenfolge wechselt): bew
   assert.deepEqual(r.groups.map(g=>g.parameter),[SUM,'Chlorid (Cl)','Asbest']);assert.deepEqual(r.unrated,['P7']);
   assert.deepEqual(paramUnits(p,AUTO_PARAM).map(x=>x.key),[`${SUM}|µg/m²`,'Chlorid (Cl)|µg/cm²','Asbest|']);
   assert.equal(hauptwert(p.markers[4].lab.werte).r,'Chrysotil · 5 - 20 %');
+ });
+ ok('Asbestgehalt „0 %“ ist kein Nachweis, eine genannte Asbestart schon',()=>{
+  for(const r of ['0','0 %','0,0','0.00'])assert.equal(asbestBefund([{p:'Asbestgehalt',r,u:'%'}]).gefunden,false,r);
+  for(const r of ['0,1','0,01','> 0','0 - 1','10'])assert.equal(asbestBefund([{p:'Asbestgehalt',r,u:'%'}]).gefunden,true,r);
+  assert.equal(asbestBefund([{p:'Asbestart',r:'Chrysotil',u:''},{p:'Asbestgehalt',r:'0',u:'%'}]).gefunden,true,'Art genannt');
  });
  ok('Einzelparameter bleibt wählbar: nur PAK bewertet, Chlorid grau',()=>{
   const p=plan();prepare(p);p.results.parameter=SUM;p.results.usage='residential';const f=Object.fromEntries(rateMarkers(p).fill);
