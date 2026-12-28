@@ -66,11 +66,12 @@ export interface RaumZeile {
 }
 export interface RaumbuchStand {rows:RaumZeile[];ohneRaum:string[];doppelt:[RaumZeile,RaumZeile][];parameter:string;skalen:string[]}
 
-type Rating={rank:number;name:string;top:boolean}|{rank:-1;name:'unter BG'|'n. n.';top:false}|{rank:-2;name:'n. b.'|'ohne Bewertung';top:false};
+type Rating={rank:number;name:string;top:boolean}|{rank:-1;name:'unter BG'|'PAK unter BG'|'n. n.';top:false}|{rank:-2;name:'n. b.'|'ohne Bewertung';top:false};
 function ratings(rated:Rated|null){
   const out=new Map<string,Rating>();if(!rated)return out;
   for(const g of rated.groups)g.cats.forEach((c,i)=>{for(const l of c.labels)out.set(l,{rank:g.cats.length>1?i/(g.cats.length-1):0,name:c.name,top:i>0});});
   for(const l of rated.below)out.set(l,{rank:-1,name:'unter BG',top:false});
+  for(const l of rated.pakBelow)out.set(l,{rank:-1,name:'PAK unter BG',top:false});
   for(const l of rated.notDetected)out.set(l,{rank:-1,name:'n. n.',top:false});
   for(const l of rated.notDetermined)out.set(l,{rank:-2,name:'n. b.',top:false});
   for(const l of rated.unrated)out.set(l,{rank:-2,name:'ohne Bewertung',top:false});

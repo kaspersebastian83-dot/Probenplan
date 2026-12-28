@@ -7,6 +7,16 @@ Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %�
 - `asbestBefund` (`src/results.ts`) gleich in ResultKit 2.9.1, GlasKit 1.6.6, BerichtKit 1.38.3 und LagerKit 0.5.2; RundgangKit rechnete schon so.
 - Test: `tests/chlorid.mjs`.
 
+## 2.14.1 – 28. Dezember 2026 · „PAK unter Bestimmungsgrenze (n.b.)“ statt „Bedeutung prüfen“
+
+Anlass (Rückfrage Dr. S, 28.12.2026): Braune Punkte hießen „Nicht bestimmt / Bedeutung prüfen (n.b.)“. Bei der PAK-Summe steht „(n.b.)“ im Prüfbericht für „nicht berechenbar“, wenn alle 16 Einzelverbindungen unter der Bestimmungsgrenze liegen – zu prüfen ist dann nichts.
+
+- **Legende** auf dem Bildschirm und in der ausgegebenen Ergebniskarte: „PAK unter Bestimmungsgrenze (n.b.)“, am Wertkästchen „PAK unter Bestimmungsgrenze“.
+- **Anlage Probenahme und Raumbuch:** Einordnung „PAK unter BG“ statt „n. b.“; unter der Tabelle der Anlage steht, was das heißt.
+- **Nur wenn belegt:** alle 16 Einzelverbindungen derselben Probe stehen in der Einheit der Summe im Prüfbericht und sind „< BG“ oder „n. n.“. Fehlt eine, ist eine gemessen oder unklar, und bei „n.b.“ zu anderen Parametern bleibt „Nicht bestimmt / Bedeutung prüfen (n.b.)“. Gleiche 16 Namen wie in BerichtKit.
+- Unverändert: Farbe (braun, wie in ResultKit), Rohwert „(n.b.)“, Projektdatei, keine Einordnung unter dem Referenzwert.
+- Test: `tests/pak-nb.mjs`.
+
 ## 2.14.0 – 22. Dezember 2026 · Hinweiszeile „nicht für Maß-, Flächen- oder Mengenermittlungen“
 
 Anlass (Wunsch Dr. S, 22.12.2026): Der Probenplan dokumentiert die Probenahmestellen; er soll nicht als Grundlage für Flächenberechnungen benutzt werden.
