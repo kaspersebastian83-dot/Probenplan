@@ -3,7 +3,7 @@
 // über die gewohnte Prüftabelle (applyLabImport). Die Datei schreibt nur ResultKit – PlanKit liest sie nur.
 // Feldnamen der Berichte wie PlanKits LabOrigin/LabSample (ResultKit src/ergebnisse.ts, dort identisch halten).
 import {blankReport,referenceLabel,type LabReport} from './labreport';
-import {MAX_RAUM,allMarkers,type LabData,type LabOrigin,type LabSample,type Project,type Surface} from './model';
+import {MAX_RAUM,allMarkers,probeSort,type LabData,type LabOrigin,type LabSample,type Project,type Surface} from './model';
 import {beschreibungWeichtAb,hasLabResult} from './lab-provenance';
 
 export const ERGEBNIS_DATEI='_Ergebnisse.json';
@@ -111,3 +111,33 @@ export function einfaerbenText(f:{punkte:string[];neu:string[]}):string{
 }
 export const EINFAERBEN_KNOPF='Ergebnisse an die Punkte übernehmen →';
 /* ===== Ende 2.8.0 ===== */
+
+/* ===== 2.18.0: In ResultKit zurückgenommene Werte aus dem Plan entfernen =====
+   ResultKit („Alte Werte zurücknehmen …“, ab 2.10.0) führt einen entfernten Prüfbericht in `ersetzt` ohne Nachfolger (`durch: []`) und nicht
+   mehr in `berichte`. Der Plan behält seine Kopie der Werte, bis jemand sie hier entfernt – nie still. */
+export interface Zurueckgenommen {/** Nummern für Leiste und Rückfrage */berichte:string[];/** P-Nummern mit Angaben daraus */proben:string[];/** Bericht-Herkünfte im Projekt */ids:Set<string>}
+export function zurueckgenommen(p:Project,e:Ergebnisse):Zurueckgenommen{
+ // Führt ResultKit einen Bericht ohne Nummer, kann er der (dann namenlose) Nachfolger sein – das ist keine Rücknahme.
+ const ohneNummer=e.berichte.some(b=>!b.bericht.trim()),gueltig=new Set(e.berichte.map(berichtKey));
+ const weg=new Set(ohneNummer?[]:e.ersetzt.filter(x=>x.bericht.trim()&&!x.durch.length).map(x=>x.bericht));
+ const herkunft=(p.labReports||[]).filter(r=>weg.has(r.bericht)&&!gueltig.has(berichtKey(r))),ids=new Set(herkunft.map(r=>r.id)),berichte=new Set<string>(),proben=new Set<string>();
+ const name=new Map(herkunft.map(r=>[r.id,`${r.bericht}${r.vorlaeufig?' (vorläufig)':''}`]));
+ for(const r of [...allMarkers(p).map(m=>({label:m.label,reportId:m.lab?.reportId})),...(p.pending||[])])if(r.reportId&&ids.has(r.reportId)){berichte.add(name.get(r.reportId)!);proben.add(r.label);}
+ return {berichte:[...berichte],proben:[...proben].sort(probeSort),ids};
+}
+/** Satz für die Warnleiste; leer, wenn nichts Zurückgenommenes im Plan steht. */
+export function zurueckText(z:Zurueckgenommen):string{
+ const n=z.proben.length,eins=z.berichte.length===1;if(!n)return '';
+ return `${eins?'Prüfbericht':'Prüfberichte'} ${z.berichte.join(', ')} ${eins?'ist':'sind'} in ResultKit zurückgenommen. Im Plan ${n===1?'steht':'stehen'} noch ${n===1?'1 Probe':`${n} Proben`} mit den alten Werten.`;
+}
+export const ZURUECK_KNOPF='Alte Werte entfernen …';
+/** Messwerte, Labornummer und Bericht-Herkunft der zurückgenommenen Berichte entfernen. Punkt, Nummer, Beschreibung, Probenart und Datum
+ *  bleiben, Werte aus anderen Berichten auch. Die Herkunft fällt mit weg: Sonst gälte der Bericht als bekannt, und PlanKit böte ihn nach
+ *  erneuter Übernahme in ResultKit nicht wieder an. */
+export function werteEntfernen(p:Project,z:Zurueckgenommen):void{
+ const ohne=<T extends LabData>(r:T):T=>{const {werte:_w,labNr:_l,bericht:_b,reportId:_r,...rest}=r;return rest as T;};
+ for(const m of allMarkers(p))if(m.lab?.reportId&&z.ids.has(m.lab.reportId))m.lab=ohne(m.lab);
+ if(p.pending)p.pending=p.pending.map(r=>r.reportId&&z.ids.has(r.reportId)?ohne(r):r);
+ if(p.labReports)p.labReports=p.labReports.filter(r=>!z.ids.has(r.id));
+}
+/* ===== Ende 2.18.0 ===== */

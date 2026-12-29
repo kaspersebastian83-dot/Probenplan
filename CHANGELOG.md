@@ -1,5 +1,16 @@
 # Änderungen
 
+## 2.18.0 – 29. Dezember 2026 · Zurückgenommene Laborwerte entfernen
+
+Anlass (Dr. S, 29.12.2026): Seit ResultKit 2.10.0 lassen sich übernommene Werte zurücknehmen. Im Plan blieben sie stehen, und der Hinweis sagte fälschlich, der Prüfbericht sei „ersetzt“ und über „Proben übernehmen …“ zu aktualisieren. Dort gab es aber nichts zu übernehmen.
+
+- **Eigener Hinweis** oben: „Prüfbericht … ist in ResultKit zurückgenommen. Im Plan stehen noch 8 Proben mit den alten Werten.“
+- **Knopf „Alte Werte entfernen …“**: entfernt nach einer Rückfrage Messwerte, Labornummer und Prüfberichtsnummer auf allen Plänen und in der offenen Liste. Punkte, Nummern, Beschreibungen, Probenart und Datum bleiben, Werte aus anderen Prüfberichten auch. Rückgängig mit Strg+Z.
+- **Später wieder übernommen**: PlanKit bietet die Werte dann wie neue Ergebnisse an.
+- „Proben übernehmen …“ sagt, wenn in ResultKit zurzeit kein Prüfbericht übernommen ist.
+- Ersetzte Prüfberichte (vorläufig → endgültig) laufen wie bisher. Projektdatei unverändert.
+- Tests: `tests/ergebnisse.mjs`, `tests/folder.mjs`.
+
 ## 2.17.0 – 29. Dezember 2026 · Geschoss aus dem Dateinamen
 
 Anlass (Durchsicht 2.15.1, von Dr. S am 29.12.2026 freigegeben): Der erste Plan hieß immer „EG“, auch wenn die Datei „Grundriss 1. OG.pdf“ hieß. Sobald ein zweiter Plan dazukam, stand das falsche Geschoss auf den Ausgaben.

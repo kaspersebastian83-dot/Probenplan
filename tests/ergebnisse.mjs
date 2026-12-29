@@ -9,7 +9,7 @@ registerHooks({
  load(url,context,next){if(url.endsWith('.ts'))return{format:'module',source:stripTypeScriptTypes(readFileSync(fileURLToPath(url),'utf8'),{mode:'transform'}),shortCircuit:true};return next(url,context);}
 });
 // „_Ergebnisse.json“ aus ResultKit lesen und als Laborbericht in die gewohnte Übernahme geben. Synthetische Daten.
-const {liesErgebnisse,berichtAlsReport,standKennung,planHinterResultKit,hinterText,einfaerbbar,einfaerbenText,faerbtPunkt}=await import('../src/ergebnisse.ts');
+const {liesErgebnisse,berichtAlsReport,standKennung,planHinterResultKit,hinterText,einfaerbbar,einfaerbenText,faerbtPunkt,zurueckgenommen,zurueckText,werteEntfernen}=await import('../src/ergebnisse.ts');
 const {applyLabImport}=await import('../src/lab-provenance.ts');
 const {createProject}=await import('../src/model.ts');
 const {labErgebnisse,labRows}=await import('./lab-fixtures.mjs');
@@ -92,6 +92,28 @@ ok('Plan hinter ResultKit: ersetzter Bericht, neuer Bericht, gleiche Nummer endg
  assert.equal(hinterText(planHinterResultKit([o('AR-3')],[o('AR-3'),o('AR-4')],datei([['AR-3'],['AR-4']]))),'');
  // vorläufiger Bericht gilt in ResultKit noch (nur teilweise ersetzt): kein Hinweis für ihn
  assert.deepEqual(planHinterResultKit([o('AR-5',true)],[o('AR-5',true),o('AR-6')],datei([['AR-5',true],['AR-6']],[{bericht:'AR-5',durch:['AR-6']}])).ersetzt,[]);
+});
+ok('2.18.0: In ResultKit zurückgenommen – nur diese Werte weg, Punkte bleiben, erneute Übernahme wird wieder angeboten',()=>{
+ const o=(id,bericht,vorlaeufig)=>({id,bericht,labor:'Eurofins',auftragsreferenz:'',sources:{},...(vorlaeufig?{vorlaeufig:true}:{})}),werte=[{p:'Chlorid',r:'7',u:'µg/cm²'}];
+ const lab=(reportId,bericht)=>({ref:'R',desc:'Küche, Wand',art:'Wischprobe',datum:'2026-10-08',labNr:'L-1',bericht,reportId,werte});
+ const punkt=(label,l)=>({id:label,kind:'sample',label,note:'Küche, Wand',x:1,y:1,lx:1,ly:1,...(l?{lab:l}:{})});
+ const plan=()=>({markers:[punkt('P1',lab('a','AR-91')),punkt('P2',lab('b','AR-92')),punkt('P3')],sheets:[{},{markers:[punkt('P10',lab('a2','AR-91'))]}],active:0,pending:[{label:'P4',...lab('a','AR-91')}],
+  labReports:[o('lk',''),o('a','AR-91'),o('a2','AR-91'),o('b','AR-92')]});
+ const datei=(berichte,ersetzt)=>{const roh=JSON.parse(labErgebnisse(labRows.slice(0,1)));const b0=roh.berichte[0];roh.berichte=berichte.map((bericht,i)=>({...b0,id:'b'+i,bericht}));roh.ersetzt=ersetzt;return liesErgebnisse(JSON.stringify(roh));};
+ const p=plan(),e=datei([],[{bericht:'AR-91',durch:[]}]),z=zurueckgenommen(p,e);
+ assert.deepEqual([z.berichte,z.proben],[['AR-91'],['P1','P4','P10']]);
+ assert.equal(zurueckText(z),'Prüfbericht AR-91 ist in ResultKit zurückgenommen. Im Plan stehen noch 3 Proben mit den alten Werten.');
+ const vorher=structuredClone(p);werteEntfernen(p,z);
+ const nackt={ref:'R',desc:'Küche, Wand',art:'Wischprobe',datum:'2026-10-08'};
+ assert.deepEqual(p.markers[0],{...vorher.markers[0],lab:nackt});assert.deepEqual(p.sheets[1].markers[0].lab,nackt);assert.deepEqual(p.pending,[{label:'P4',...nackt}]);
+ assert.deepEqual(p.markers.slice(1),vorher.markers.slice(1),'anderer Bericht und Punkt ohne Labor unverändert');assert.deepEqual(p.labReports.map(r=>r.id),['lk','b']);
+ assert.equal(zurueckText(zurueckgenommen(p,e)),'','danach kein Hinweis mehr');
+ // später wieder übernommen: P1 lässt sich wieder einfärben
+ const wieder=datei(['AR-91'],[]);wieder.berichte[0].proben[0].desc='Küche, Wand';assert.deepEqual(einfaerbbar(p,wieder).punkte,['P1']);
+ // keine Rücknahme: mit Nachfolger, Bericht gilt noch, Nachfolger ohne Nummer
+ for(const x of [datei(['AR-93'],[{bericht:'AR-91',durch:['AR-93']}]),datei(['AR-91'],[{bericht:'AR-91',durch:[]}]),datei([''],[{bericht:'AR-91',durch:[]}]),datei([],[])])assert.equal(zurueckText(zurueckgenommen(plan(),x)),'');
+ // mehrere Berichte, einer vorläufig
+ const q=plan();q.labReports[3].vorlaeufig=true;assert.match(zurueckText(zurueckgenommen(q,datei([],[{bericht:'AR-91',durch:[]},{bericht:'AR-92',durch:[]}]))),/^Prüfberichte AR-91, AR-92 \(vorläufig\) sind in ResultKit zurückgenommen\. Im Plan stehen noch 4 Proben/);
 });
 ok('Dateistand wie in ResultKit',()=>{assert.equal(standKennung([{name:'b.xml',size:1,t:2},{name:'a.pdf',size:3,t:4}]),'a.pdf|3|4\nb.xml|1|2');});
 // 2.8.0: Plan schon gezeichnet (Punkte aus LabelKit, ohne Werte), Ergebnisse kommen später über ResultKits Übernahme.
