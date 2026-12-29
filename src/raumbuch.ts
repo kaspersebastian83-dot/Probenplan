@@ -59,7 +59,8 @@ export function floorRank(f:string){const n=norm(f);if(!n)return 1000;const ug=/
   const og=/^(\d+)og$/.exec(n);if(og)return Number(og[1]);if(n==='og')return 1;if(n==='dg')return 50;if(n==='sb')return 60;return 500;}
 function resolve(alias:Record<string,string>|undefined,key:string){let k=key;for(let i=0;i<10&&alias?.[k];i++)k=alias[k];return k;}
 
-export interface RaumProbe {label:string;wert:string;flaeche:string;placed:boolean}
+/** andere: Laborwert liegt vor, aber für einen anderen Parameter als den der Ergebniskarte – dann fehlt nichts. */
+export interface RaumProbe {label:string;wert:string;flaeche:string;placed:boolean;andere?:boolean}
 export interface RaumZeile {
   key:string;floor:string;name:string;probes:RaumProbe[];brandherd:boolean;sampled:boolean;
   bewertung:string;auffaellig:boolean;offen:boolean;status?:RaumStatus;massnahme:string;bemerkung:string;order:number;
@@ -125,23 +126,23 @@ export function raumbuchStand(source:Project):RaumbuchStand{
     return r;
   };
   const best=new Map<string,Rating>();
-  const add=(m:{label:string;kind:Marker['kind'];raum?:string;surface?:Marker['surface']},floorOfSheet:string,value:string,rating:Rating|undefined,placed:boolean)=>{
+  const add=(m:{label:string;kind:Marker['kind'];raum?:string;surface?:Marker['surface']},floorOfSheet:string,value:string,rating:Rating|undefined,placed:boolean,andere:boolean)=>{
     if(!m.raum?.trim()){if(m.kind==='sample')ohneRaum.push(m.label);return;}
     const {floor,name}=splitRoom(floorOfSheet,m.raum),r=rowFor(floor,name);
     if(m.kind==='fire'){r.brandherd=true;return;}
     r.sampled=true;r.order=Math.min(r.order,labelNo(m.label));
-    r.probes.push({label:m.label,wert:value,flaeche:m.surface&&m.surface!=='other'?SURFACE_NAMES[m.surface]:'',placed});
-    if(!value)r.offen=true;
+    r.probes.push({label:m.label,wert:value,flaeche:m.surface&&m.surface!=='other'?SURFACE_NAMES[m.surface]:'',placed,...(andere?{andere}:{})});
+    if(!value&&!andere)r.offen=true;
     if(rating){const b=best.get(r.key);if(!b||rating.rank>b.rank)best.set(r.key,rating);}
   };
   for(let i=0;i<sheetCount(p);i++){
     const view=sheetProject(p,i),rated=parameter?rateMarkers(view):null,rt=ratings(rated),floor=floorName(p,i)||singleFloor;
-    for(const m of view.markers){const w=parameter&&m.kind==='sample'?valueOf(m,parameter):undefined;add(m,floor,w?`${w.r} ${w.u}`.trim():'',w?rt.get(m.label):undefined,true);}
+    for(const m of view.markers){const w=parameter&&m.kind==='sample'?valueOf(m,parameter):undefined;add(m,floor,w?`${w.r} ${w.u}`.trim():'',w?rt.get(m.label):undefined,true,!w&&!!m.lab?.werte?.length);}
   }
   // Noch nicht platzierte Proben mit Laborwerten werden nach derselben Skala bewertet wie die platzierten.
   const pending=p.pending||[],pseudo:Marker[]=pending.map((r,i)=>({id:`pending-${i}`,kind:'sample',label:r.label,note:'',x:0,y:0,lx:0,ly:0,lab:{ref:r.ref,desc:r.desc,werte:r.werte}}));
   const rtPending=parameter?ratings(rateMarkers(p,pseudo)):new Map<string,Rating>();
-  pending.forEach(r=>{const w=parameter?wertFuer(r.werte,parameter):undefined;add({label:r.label,kind:'sample',raum:r.raum,surface:r.surface},singleFloor,w?`${w.r} ${w.u}`.trim():'',w?rtPending.get(r.label):undefined,false);});
+  pending.forEach(r=>{const w=parameter?wertFuer(r.werte,parameter):undefined;add({label:r.label,kind:'sample',raum:r.raum,surface:r.surface},singleFloor,w?`${w.r} ${w.u}`.trim():'',w?rtPending.get(r.label):undefined,false,!w&&!!r.werte?.length);});
   // Eingaben des Sachverständigen: an beprobte Räume anhängen oder als Räume ohne Probe aufnehmen
   for(const e of rb.rooms){const r=rowFor(e.floor,e.name);r.massnahme=e.massnahme||'';r.bemerkung=e.bemerkung||'';if(!r.sampled&&!r.brandherd)r.status=e.status||'unauffaellig';else if(!r.sampled)r.status=e.status;}
   for(const r of rows.values()){
@@ -225,7 +226,7 @@ export function pruefhinweise(s:RaumbuchStand):Pruefhinweis[]{
   return out;
 }
 
-const befund=(r:RaumZeile)=>[...r.probes.map(x=>`${x.label}${x.wert?` ${x.wert}`:' (Wert ausstehend)'}${x.flaeche?` · ${x.flaeche}`:''}${x.placed?'':' (nicht im Plan)'}`),...(r.brandherd?['Brandherd']:[])];
+const befund=(r:RaumZeile)=>[...r.probes.map(x=>`${x.label}${x.wert?` ${x.wert}`:x.andere?' (anderer Parameter, hier nicht bewertet)':' (Wert ausstehend)'}${x.flaeche?` · ${x.flaeche}`:''}${x.placed?'':' (nicht im Plan)'}`),...(r.brandherd?['Brandherd']:[])];
 
 const W=9070;
 const P=(text:string,o:Record<string,unknown>={})=>({t:'p' as const,text,size:11,...o});

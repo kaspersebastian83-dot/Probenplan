@@ -1,5 +1,19 @@
 # Änderungen
 
+## 2.15.1 – 29. Dezember 2026 · Durchsicht: Word-Anlage, Legende, Raumbuch
+
+Anlass: Durchsicht der ganzen App mit einem erfundenen Projekt (Dr. S, 29.12.2026).
+
+- **Word-Anlage** ließ sich nicht speichern, wenn PAK, Chlorid und Asbest zusammen bewertet waren („Die Legende passt nicht auf die Planseite“). Die Planseite nimmt jetzt eine etwas kleinere Schrift, wenn die Legende sonst nicht passt; alle anderen Ausgaben bleiben unverändert. Felder ohne Wirkung auf die Anlage (Darstellung, Umfang, Schriftfeld) sind bei diesem Format ausgeblendet.
+- **Farblegende auf der Karte** war bei mehreren Probenarten links abgeschnitten. Sie bricht jetzt um, und „Einpassen“ legt den Plan darüber. Beim Zuschneiden, Ausrichten und Entzerren ist sie ausgeblendet, ebenso beim Entzerren die leere schwarze Karte: Beides verdeckte die unteren Ecken.
+- **Raumbuch**: Proben, die auf einen anderen Parameter untersucht wurden, standen als „Wert ausstehend“. Jetzt „anderer Parameter, hier nicht bewertet“.
+- **Eigene Asbest-Nummern (A1, A2 …)** bekommen das Probenahmedatum aus LabelKit wie die P-Nummern.
+- **Plan löschen**: Raum, Oberflächenart, Probenart und Form bleiben an den Proben, die in die Liste zurückkehren.
+- **Hinweis „P7 ist storniert“** wurde bei jeder Änderung neu aufgebaut; der Knopf konnte dabei unter dem Mauszeiger verschwinden.
+- **Projektdatei**: Ein Datum mit fünfstelligem Jahr oder ein Ordnername mit mehr als 100 Zeichen machte sie unlesbar. Beides wird jetzt abgefangen.
+- **Nicht kalibrierter Plan**: Im Schriftfeld steht „Darstellung nicht maßstäblich“ statt einer Bedienanweisung.
+- Kleineres: Raute in der Probenliste nicht mehr verzerrt, Fußzeile der Wandansichten deckt den Text darunter ab, Meldung beim Sichern einer Kopie nennt den richtigen Ordner, Hinweiskarte überdeckt „Rückgängig“ nicht mehr, veraltete Hinweise in der Kurzanleitung und nach dem Skizzieren angepasst.
+
 ## 2.15.0 – 29. Dezember 2026 · Doppelschild: PAK- und Chloridprobe an derselben Stelle
 
 Anlass (Rückmeldung aus dem Büro, 29.12.2026): PAK- und Chloridproben werden fast immer an derselben Stelle genommen. Im Plan mussten dafür zwei Punkte gesetzt werden, die sich nur stark vergrößert dicht nebeneinander setzen ließen. Entscheidung Dr. S: Variante „Doppelschild“.

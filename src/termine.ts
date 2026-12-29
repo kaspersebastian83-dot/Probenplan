@@ -48,9 +48,9 @@ export function labelkitDaten(data:unknown):Map<string,string>{
   for(const key of LISTEN)for(const raw of (Array.isArray(d[key])?d[key] as Record<string,unknown>[]:[])){
     if(!raw||typeof raw!=='object'||raw.storniert)continue;   // storniert: keine Probe mehr (wie labelkitReport)
     let n=0;for(const v of [raw._nr,raw.chloridNr,raw.id]){const x=Number(v);if(Number.isSafeInteger(x)&&x>0&&x<1e9){n=x;break;}}
-    if(!n||out.has(`P${n}`))continue;
+    const label=`${key==='asbestProben'&&d.asbestNummern==='A'?'A':'P'}${n}`;if(!n||out.has(label))continue;   // eigene Asbest-Nummern A1, A2 … (wie labelkit.ts)
     const s=text(raw.datum),m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s),iso=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:s;
-    out.set(`P${n}`,gueltig(iso)?iso:'');
+    out.set(label,gueltig(iso)?iso:'');
   }
   return out;
 }

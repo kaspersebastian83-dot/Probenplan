@@ -59,7 +59,7 @@ body.pk-vollbild #pk-oben,body.pk-vollbild #pk-plaene,body.pk-vollbild .pk-lasch
 body.pk-ohne-plan #pk-werkzeuge,body.pk-ohne-plan #pk-plaene{display:none!important}
 
 /* ---- Hinweiskarte unten links (schwarz wie im Entwurf) ---- */
-#pk-hinweis{position:absolute;left:10px;bottom:10px;z-index:4;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;max-width:min(640px,max(300px,calc(100% - 510px)));min-height:48px;box-sizing:border-box;padding:8px 10px 8px 16px;background:var(--pk-schwarz);color:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.22);font-size:14px;line-height:1.35}
+#pk-hinweis{position:absolute;left:10px;bottom:10px;z-index:4;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;max-width:min(640px,max(300px,calc(100% - 540px)));min-height:48px;box-sizing:border-box;padding:8px 10px 8px 16px;background:var(--pk-schwarz);color:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.22);font-size:14px;line-height:1.35}
 #pk-hinweis[hidden]{display:none}
 #pk-hinweis-text{font-weight:600}
 #pk-hinweis .weiter-chip{position:static;transform:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:0;margin:0;border:0;background:none;box-shadow:none;color:#fff}
@@ -92,7 +92,9 @@ body.pk2 .zoom-controls #undo,body.pk2 .zoom-controls #redo{font-family:var(--sp
 body.pk-ohne-plan .zoom-controls{display:none}
 body.pk2 .canvas-footer.pk-legende{left:auto;right:10px;bottom:62px;font-size:12px;border:0;border-radius:10px;box-shadow:0 2px 10px rgba(23,34,44,.12);background:#fffffff0}
 body.pk2 .canvas-footer.pk-legende:not(:has(#result-legend:not([hidden]))){display:none}
-body.pk2 #result-legend{margin:0;padding:0;border:0}
+body.pk2 .canvas-footer.pk-legende{max-width:calc(100% - 20px)}
+body.pk2.pk-vollbild .canvas-footer.pk-legende{display:none}   /* verdeckt sonst den unteren Planrand beim Zuschneiden/Entzerren */
+body.pk2 #result-legend{flex-wrap:wrap;gap:4px 10px;margin:0;padding:0;border:0}
 /* Lasche am rechten Rand, wenn die Spalte zu ist */
 .pk-lasche{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:4;height:auto;min-height:0;padding:14px 8px;border:0;border-radius:10px 0 0 10px;background:var(--sp-panel);box-shadow:0 2px 10px rgba(23,34,44,.18);font:inherit;font-size:14px;font-weight:700;color:var(--sp-app-dunkel);writing-mode:vertical-rl;cursor:pointer}
 .pk-lasche:hover{background:var(--sp-panel2);color:var(--sp-text)}

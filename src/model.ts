@@ -190,7 +190,7 @@ export function removeSheet(p:Project,index:number){
   const sheets=p.sheets;if(!sheets||sheets.length<2)throw Error('Der letzte Plan kann nicht gelöscht werden.');
   if(index===(p.active??0))switchSheet(p,index===0?1:index-1);
   const [gone]=sheets.splice(index,1);p.active=sheets.findIndex(s=>!s.plan);
-  const back=(gone.markers||[]).filter(m=>m.lab).map(m=>{const q=m.paar?gone.markers!.find(x=>x.id===m.paar):undefined;return {label:m.label,...m.lab!,...(q?{paar:q.label}:{})};});
+  const back=(gone.markers||[]).filter(m=>m.lab).map(m=>{const q=m.paar?gone.markers!.find(x=>x.id===m.paar):undefined;return {...m.lab!,label:m.label,...(m.typ?{typ:m.typ}:{}),...(m.shape?{shape:m.shape}:{}),...(m.surface?{surface:m.surface}:{}),...(m.raum?{raum:m.raum}:{}),...(q?{paar:q.label}:{})};});   // Raum und Oberflächenart bleiben (wie markerZuProbe)
   if(back.length)p.pending=[...(p.pending||[]),...back].sort((a,b)=>probeSort(a.label,b.label));
   return gone;
 }
