@@ -138,13 +138,24 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
     text(floor?`${heading} · ${floor}`:heading,T.x+PAD,y+6.6,4.2,{bold:true,max:T.w-2*PAD-vw});
     if(vorl)text('VORLÄUFIG',T.x+T.w-PAD,y+6.4,2.9,{bold:true,color:VORLAEUFIG_ROT,align:'right'});
     y+=10;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.stroke();
-    const field=(label:string,value:string,x:number,top:number,width:number)=>{text(label,x+PAD,top+2.5,1.9,{color:muted,max:width-2*PAD});ctx.font=`${2.8*k}px Arial`;const lines=wrap(ctx,value||'–',(width-2*PAD)*k);text(lines.length>1?`${lines[0].replace(/\s*\S*$/,'')} …`:lines[0],x+PAD,top+6,2.8,{max:width-2*PAD});};
+    // Lange Werte (2.14.3): erst kleinere Schrift, dann zwei Zeilen; „…“ nur, wenn selbst das nicht reicht – und dann erst am Zeilenende.
+    const breit=(s:string,size:number)=>{ctx.font=`${size*k}px Arial`;return ctx.measureText(s).width;};
+    const field=(label:string,value:string,x:number,top:number,width:number)=>{
+      const innen=width-2*PAD,wert=value.replace(/\s+/g,' ').trim()||'–',size=[2.8,2.6,2.4,2.2].find(s=>breit(wert,s)<=innen*k);
+      text(label,x+PAD,top+2.5,1.9,{color:muted,max:innen});
+      if(size){text(wert,x+PAD,top+6,size,{max:innen});return;}
+      const klein=1.9;breit('',klein);const lines=wrap(ctx,wert,innen*k);
+      if(lines.length>2){let rest=lines[1];while(rest&&breit(`${rest} …`,klein)>innen*k)rest=rest.slice(0,-1).trimEnd();lines.splice(1,lines.length,`${rest} …`);}
+      lines.forEach((l,i)=>text(l,x+PAD,top+4.5+i*1.9,klein,{max:innen}));};
     const half=T.w/2,rowH=7;
+    // Im Projektordner steht als Gutachten-Nr. der ganze Ordnername (Nummer, Straße, Ort, Auftraggeber): passt er nicht in die halbe
+    // Breite, bekommt er den Platz, den das Datum nicht braucht. Nur die Nummer: Aufteilung wie bisher.
+    const nr=breit(p.report,2.8)<=(half-2*PAD)*k?half:T.w-22;
     // Termin-Ansicht (2.7.0): Objekt und Ortstermin teilen sich die Zeile; ein Termin: wie bisher die ganze Zeile fürs Objekt
     const termin=p[TERMIN],tw=T.w*.45;
     if(termin?.wert){field('Objekt',info.objekt,T.x,y,T.w-tw);field(termin.feld,termin.wert,T.x+T.w-tw,y,tw);ctx.beginPath();ctx.moveTo((T.x+T.w-tw)*k,y*k);ctx.lineTo((T.x+T.w-tw)*k,(y+rowH)*k);ctx.stroke();}
-    else field('Objekt',info.objekt,T.x,y,T.w);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.moveTo((T.x+half)*k,y*k);ctx.lineTo((T.x+half)*k,(T.y+T.h)*k);ctx.stroke();
-    field('Gutachten-Nr.',p.report,T.x,y,half);field('Datum',p.date?p.date.split('-').reverse().join('.'):'',T.x+half,y,half);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.stroke();
+    else field('Objekt',info.objekt,T.x,y,T.w);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.moveTo((T.x+nr)*k,y*k);ctx.lineTo((T.x+nr)*k,(y+rowH)*k);ctx.moveTo((T.x+half)*k,(y+rowH)*k);ctx.lineTo((T.x+half)*k,(T.y+T.h)*k);ctx.stroke();
+    field('Gutachten-Nr.',p.report,T.x,y,nr);field('Datum',p.date?p.date.split('-').reverse().join('.'):'',T.x+nr,y,T.w-nr);y+=rowH;ctx.beginPath();ctx.moveTo(T.x*k,y*k);ctx.lineTo((T.x+T.w)*k,y*k);ctx.stroke();
     field('Maßstab',L.ratio?`M ca. 1:${L.ratio.toLocaleString('de-DE')}${L.paper==='bild'?' (bei A4)':''}`:'ohne (nicht kalibriert)',T.x,y,half);
     field('Blatt',L.paper==='anlage'?`Anlage${info.pages>1?` · Plan ${info.page}/${info.pages}`:''}`:L.paper==='bild'?`Bild${info.pages>1?` · Plan ${info.page}/${info.pages}`:''}`:`${PAPERS[L.paper].label} ${L.landscape?'quer':'hoch'}${info.pages>1?` · ${info.page}/${info.pages}`:''}`,T.x+half,y,half);
   }

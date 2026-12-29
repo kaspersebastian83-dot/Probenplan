@@ -1,5 +1,16 @@
 # Änderungen
 
+## 2.14.3 – 29. Dezember 2026 · Ganzer Projektname im Schriftfeld
+
+Anlass (Rückmeldung Dr. S, 29.12.2026): Im Schriftfeld des ausgegebenen Plans war hinter der Projektnummer der Name abgeschnitten („99.9001 …“).
+
+Ursache: Aus einem Projektordner übernimmt PlanKit den ganzen Ordnernamen (Nummer, Straße, Ort, Auftraggeber) als Gutachten-Nr., das Feld war aber nur halb so breit wie das Schriftfeld. Beim Kürzen fiel zusätzlich immer das letzte Wort weg, das noch gepasst hätte.
+
+- **Gutachten-Nr.** bekommt bei langen Namen den Platz, den das Datum nicht braucht. Nur die Nummer: Aufteilung wie bisher.
+- **Alle Felder** des Schriftfelds: Lange Werte stehen erst in etwas kleinerer Schrift, dann in zwei Zeilen; „…“ gibt es nur noch, wenn auch das nicht reicht, und dann erst am Ende der zweiten Zeile.
+- Höhe des Schriftfelds, Lage und Maßstab des Plans sind unverändert. Gilt für PDF A4/A3, Bild mit Schriftfeld und Word-Anlage.
+- Test: `tests/schriftfeld.mjs`.
+
 ## 2.14.2 – 28. Dezember 2026 · Asbestgehalt „0 %“ ist kein Nachweis
 
 Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
