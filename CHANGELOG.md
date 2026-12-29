@@ -1,5 +1,15 @@
 # Änderungen
 
+## 2.17.0 – 29. Dezember 2026 · Geschoss aus dem Dateinamen
+
+Anlass (Durchsicht 2.15.1, von Dr. S am 29.12.2026 freigegeben): Der erste Plan hieß immer „EG“, auch wenn die Datei „Grundriss 1. OG.pdf“ hieß. Sobald ein zweiter Plan dazukam, stand das falsche Geschoss auf den Ausgaben.
+
+- **Der Plan heißt wie das Geschoss im Dateinamen**: EG, KG, UG, DG, „1. OG“, „2. UG“ und ausgeschrieben („Erdgeschoss“, „1. Obergeschoss“, „Keller“). Gilt für den ersten und für jeden weiteren Plan.
+- **Geraten wird nicht**: Steht kein Geschoss im Namen oder stehen mehrere darin, bleibt es wie bisher (erster Plan „EG“, danach „1. OG“, „2. OG“ …). „Musterstraße 12 OG“ zählt nicht als 12. OG.
+- **Jeder automatische Name nur einmal**: ein zweiter Plan vom EG heißt „EG (2)“.
+- Schon benannte Pläne bleiben, wie sie sind. Projektdatei unverändert. Das Raumbuch liest das Geschoss eines einzelnen Plans weiter nur am Anfang des Dateinamens, damit gespeicherte Maßnahmen beim gleichen Raum bleiben.
+- Tests: `tests/geschoss-name.mjs`, `tests/floors.mjs`.
+
 ## 2.16.0 – 29. Dezember 2026 · Pläne durch Ziehen sortieren
 
 Anlass (Dr. S, 29.12.2026): „Kann ich die Pläne in der Reihenfolge sortieren?“ Das ging nur über „⋯“ mit „← Nach links“/„Nach rechts →“, obwohl die Liste untereinander steht. Entwurf vorab freigegeben.
