@@ -3,11 +3,12 @@
 import {IST_PROBE_NR,probeSort,floorName,otherSheets,pendingShape,shapeOf,sheetCount,sheetProject,typeFromArt,type LabSample,type Marker,type Project,type Shape} from './model';
 import {copyLab} from './import';
 import {norm} from './raumbuch';
+import {offenerPartner,partner} from './paar';
 import {raumVergleich,raumVon,type RaumRef} from './weiter';
 
 export type Filter='offen'|'platziert'|'alle';
 export type ZeilenArt='offen'|'platziert'|'weitere';
-export interface Zeile{/** Probenahmedatum (für den Termin, ab 2.7.0) */datum?:string;vonHand?:boolean;art:ZeilenArt;label:string;/** Marker-ID, bei offenen Proben leer */id:string;/** Plan (Index), bei offenen Proben −1 */sheet:number;raum:RaumRef;titel:string;probenart:string;shape:Shape;fire:boolean;wert:string;suche:string}
+export interface Zeile{/** Probenahmedatum (für den Termin, ab 2.7.0) */datum?:string;vonHand?:boolean;art:ZeilenArt;label:string;/** Marker-ID, bei offenen Proben leer */id:string;/** Plan (Index), bei offenen Proben −1 */sheet:number;raum:RaumRef;titel:string;probenart:string;shape:Shape;fire:boolean;wert:string;suche:string;/** offene Probe, die zusammen mit dieser gesetzt wird (Doppelschild) */paar?:string}
 export interface Gruppe{key:string;floor:string;name:string;ohne:boolean;weitere:boolean;alle:Zeile[];zeilen:Zeile[];offen:number;gesamt:number;fertig:boolean}
 export const WEITERE_KEY='~weitere',OHNE_KEY='~ohne';
 
@@ -24,9 +25,9 @@ export function zeilen(p:Project,wert:(m:Marker)=>string=()=>''):Zeile[]{
   const out:Zeile[]=[];
   const suche=(...teile:(string|undefined)[])=>teile.filter(Boolean).join(' ');
   for(const r of p.pending||[]){
-    const raum=raumVon(r),shape=pendingShape(r),probenart=r.typ||typeFromArt(r.art)?.typ||(r.art||'').split(/\s*·\s*/)[0];
+    const q=offenerPartner(p.pending,r),raum=raumVon(r),shape=pendingShape(r),probenart=r.typ||typeFromArt(r.art)?.typ||(r.art||'').split(/\s*·\s*/)[0];
     const titel=titelVon(r.desc,r.raum||'',r.ref)||'Probe';
-    out.push({datum:r.datum,art:'offen',label:r.label,id:'',sheet:-1,raum,titel,probenart,shape,fire:false,wert:'',suche:suche(r.label,r.raum,titel,probenart,r.ref)});
+    out.push({datum:r.datum,art:'offen',label:r.label,id:'',sheet:-1,raum,titel,probenart,shape,fire:false,wert:'',suche:suche(r.label,r.raum,titel,probenart,r.ref),...(q?{paar:q.label}:{})});
   }
   for(let i=0;i<sheetCount(p);i++){
     const floor=floorName(p,i);
@@ -83,7 +84,7 @@ export function zurueckZuOffen(p:Project,id:string):LabSample|null{
   const holders=[p.markers,...otherSheets(p).map(s=>s.markers||[])];
   for(const list of holders){
     const i=list.findIndex(m=>m.id===id);if(i<0)continue;
-    const probe=markerZuProbe(list[i]);if(!probe)return null;
+    const probe=markerZuProbe(list[i]),q=partner(list,list[i]);if(!probe)return null;if(q)probe.paar=q.label;   // Doppelschild: beim Neusetzen wieder an denselben Punkt
     list.splice(i,1);p.pending=[...(p.pending||[]),probe].sort((a,b)=>probeSort(a.label,b.label));return probe;
   }
   return null;
@@ -176,15 +177,15 @@ export class Probenliste{
   }
   private row(r:Zeile,sel:string|null,selId:string|null,active:number):HTMLElement[]{
     const key=r.id||r.label,item=el('div','','pl-item');item.dataset.label=r.label;
-    const selected=r.art==='offen'?sel===r.label:!!selId&&selId===r.id;
+    const selected=r.art==='offen'?sel===r.label||(!!sel&&r.paar===sel):!!selId&&selId===r.id;
     const b=el('button','',`pl-row ${r.art}${selected?' selected':''}`);b.type='button';b.dataset.art=r.art;
     if(r.art==='offen')b.dataset.plabel=r.label;else{b.dataset.pid=r.id;b.dataset.sheet=String(r.sheet);}
     b.setAttribute('aria-pressed',String(selected));
-    b.title=r.art==='offen'?`${r.label} im Plan platzieren (antippen, dann in den Plan tippen – oder auf den Plan ziehen)`:`${r.label} im Plan auswählen`;
+    b.title=r.art==='offen'?`${r.label}${r.paar?` zusammen mit ${r.paar}`:''} im Plan platzieren (antippen, dann in den Plan tippen – oder auf den Plan ziehen)`:`${r.label} im Plan auswählen`;
     const badge=el('span',r.fire?'':r.label,`pl-badge ${r.fire?'fire':r.shape}${r.art==='offen'?' open':''}`);if(r.fire)badge.setAttribute('aria-label',r.label);
     const text=el('span','','pl-text');text.append(r.fire?el('b',`${r.label} `):'',el('span',r.titel,'pl-titel'));
     b.append(badge,text);
-    if(r.probenart||r.wert)b.append(el('small',r.wert||r.probenart,'pl-art'));
+    if(r.probenart||r.wert)b.append(el('small',r.wert||`${r.probenart}${r.paar?` mit ${r.paar}`:''}`,'pl-art'));
     const termin=r.fire?null:this.hooks.termin?.(r.label,r.datum,!!r.vonHand);
     if(termin){const t=el('small',termin.text,`pl-termin${termin.ohne?' ohne':''}`);t.title=termin.title;b.append(t);}
     const more=btn('⋯','pl-more');more.dataset.more=key;more.title=`Weitere Aktionen zu ${r.label}`;more.setAttribute('aria-label',`Weitere Aktionen zu ${r.label}`);more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded',String(this.menu===key));

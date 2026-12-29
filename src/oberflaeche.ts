@@ -6,6 +6,7 @@ import type {LabUI} from './labui';
 import type {Project} from './model';
 import {allMarkers,sheetCount} from './model';
 import {naechste,weiterOn,setWeiter,jetztText} from './weiter';
+import {offenerPartner} from './paar';
 import {ANNEX_DIR} from './annex-run';
 import {PLAENE} from './folder';
 
@@ -362,7 +363,7 @@ export class Oberflaeche{
   card.hidden=!art;card.dataset.art=art;
   zeig(chip,art==='lab');zeig(hint,art==='modus'||art==='modus-pause'||art==='lab');zeig(next,art==='hand');zeig(shape,art==='hand');zeig(ws,art==='pause');zeig(pause,art==='hand'||art==='modus-pause'||art==='lab');
   const nx=art==='pause'?this.naechsteProbe():null,row=nx?p!.pending!.find(r=>r.label===nx):undefined;
-  text.textContent=art==='hand'?'Nächste eigene Probe:':art==='pause'?`Pause – nächste wäre ${row?jetztText(row):nx}`:art==='fertig'?'Alle Laborproben gesetzt ✓ · weiter mit „Plan fürs Gutachten ausgeben“':art==='start'?'„Probe von Hand“ wählen, dann in den Plan tippen':'';
+  text.textContent=art==='hand'?'Nächste eigene Probe:':art==='pause'?`Pause – nächste wäre ${row?jetztText(row,offenerPartner(p!.pending,row)):nx}`:art==='fertig'?'Alle Laborproben gesetzt ✓ · weiter mit „Plan fürs Gutachten ausgeben“':art==='start'?'„Probe von Hand“ wählen, dann in den Plan tippen':'';
   zeig(text,!!text.textContent);
   if(art==='modus-pause'&&mode==='fire')hint.textContent='Brandherd: in den Plan tippen · Ziehen verschiebt die Ansicht';
   if(art==='modus-pause'&&mode==='edit')hint.textContent='Punkt oder Schild ziehen · Antippen zeigt die Probe rechts';

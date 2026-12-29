@@ -27,3 +27,5 @@
 #lab-review tr.lab-desc-anders td{background:#fff4dc}
 /* 2.8.0: Dialog „Laborproben prüfen“ – Ergebnisse für schon gesetzte Punkte */
 #lab-review .lab-einfaerben{margin:6px 0 10px;padding:8px 12px;border-left:3px solid var(--kit-accent,#3f7cc0);background:#eef4fb;font-weight:600}
+/* Doppelschild (2.15.0): „Zusammen mit P4 · Trennen“ in der Probenkarte */
+.paar-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px}.paar-row[hidden]{display:none}.paar-row button{width:auto;margin:0}

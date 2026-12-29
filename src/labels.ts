@@ -3,14 +3,18 @@
    • Messwerte am Plan – in der Ergebniskarte ein Wertkästchen je Probe (Wert wie im Prüfbericht, Einheit, Kategorie).
    Beides je Plan ein-/ausschaltbar. Die berechneten Positionen werden nie gespeichert: Gespeichert wird nur, was der Nutzer
    von Hand verschiebt (Marker.lx/ly). Bildschirm, PNG/JPG, PDF und Anlage verwenden dieselbe Rechnung. */
-import {escape,labelRadius,markerSize,markerSVG,shapeOf,trialOn,BLASS,GRAU,SURFACE_NAMES,type Marker,type Plan,type Project,type Surface} from './model';
+import {escape,labelRadius,markerSize,markerSVG,shapeOf,trialOn,typeOf,BLASS,GRAU,SURFACE_NAMES,type Marker,type Plan,type Project,type Surface} from './model';
 import {qualifierGroups,valueOf,UNRATED,type Rated} from './results';
 import {loadImage} from './import';
+import {partner} from './paar';
 import {planMatrix,preparation} from './preparation';
 
 export interface ValueBox {value:string;unit:string;cat:string;color:string;w:number;h:number;fs:number}
 /** Anzeige-Marker: auto = Schild automatisch versetzt (nicht gespeichert), box = Wertkästchen der Ergebniskarte. */
-export type Shown = Marker & {auto?:boolean;box?:ValueBox};
+export type Shown = Marker & {auto?:boolean;box?:ValueBox;doppel?:Doppel;nurSchild?:true;tippX?:number};
+/** Doppelschild (2.15.0): PAK (erste) und Chlorid (zweite) derselben Stelle. m = Mitte des gemeinsamen Schilds, p = Probenstelle,
+ *  naht = x der Berührkante, hw/hh = halbe Größe. gleich: gleiche Oberflächenart – dann ein gemeinsamer Balken. */
+export interface Doppel {erste:boolean;mx:number;my:number;px:number;py:number;naht:number;hw:number;hh:number;gleich:boolean;kasten:boolean}
 
 export const autoLabels=(plan:Plan)=>plan.autoLabels!==false;
 export const valueLabels=(plan:Plan)=>plan.valueLabels===true;
@@ -88,8 +92,16 @@ function segsCross(a:number[],b:number[]){
   const A=[a[0],a[1]],B=[a[2],a[3]],C=[b[0],b[1]],D=[b[2],b[3]];
   return o(A,B,C)*o(A,B,D)<0&&o(C,D,A)*o(C,D,B)<0;
 }
+/** Zwischenform beim Platzieren: das PAK-Schild steht für das ganze Doppelschild. */
+type Einheit=Shown&{mit?:Shown};
+/** Halbe Breite des Schilds ohne Rand – so weit reicht es bis zur Naht des Doppelschilds. */
+function kante(p:Project,m:Shown){if(m.box)return m.box.w/2;const r=markerSize(p),rx=labelRadius(p,m),form=shapeOf(m);return form==='square'?Math.max(rx,r*1.05):form==='diamond'?rx*1.2:rx;}
 /** Halbe Ausdehnung eines Schilds bzw. Wertkästchens. */
-function half(p:Project,m:Shown){
+function half(p:Project,m:Einheit):{hw:number;hh:number}{
+  if(m.mit){
+    const r=markerSize(p),a=half(p,{...m,mit:undefined}),b=half(p,m.mit);
+    return m.box&&m.mit.box?{hw:Math.max(a.hw,b.hw),hh:a.hh+b.hh+r*.1}:{hw:kante(p,m)+kante(p,m.mit)+r*.15,hh:Math.max(a.hh,b.hh)};
+  }
   if(m.box)return {hw:m.box.w/2,hh:m.box.h/2};
   const r=markerSize(p),rx=labelRadius(p,m),form=shapeOf(m);
   return form==='diamond'?{hw:rx*1.2+r*.15,hh:r*1.3+r*.15}:{hw:Math.max(rx,r*1.05)+r*.15,hh:r*1.05+r*.15};
@@ -97,36 +109,60 @@ function half(p:Project,m:Shown){
 let cache:{key:string;out:Shown[]}|null=null;
 /** Projektansicht mit Anzeige-Markern (Schilder ggf. versetzt, Wertkästchen). rated nur für die Ergebniskarte. */
 export function labeled(p:Project,rated?:Rated|null):Project{
+  if(p.markers.some(m=>(m as Shown).doppel))return p;   // schon platziert (Planblatt → Planbild): ein geteiltes Doppelschild nicht noch einmal rechnen
   const auto=autoLabels(p.plan),values=!!rated&&valueLabels(p.plan);
-  if(!auto&&!values)return p;
+  if(!auto&&!values&&!p.markers.some(m=>m.paar))return p;
   const key=[auto,values,surfaceBars(p.plan),markerSize(p),inkReady(p.plan)?inkKey(p.plan):'-',p.plan.width,p.plan.height,rated?.parameter||'',
-    ...p.markers.map(m=>`${m.id}|${m.label}|${m.x}|${m.y}|${m.lx}|${m.ly}|${m.shape||''}|${m.kind}|${m.surface||''}|${m[GRAU]?'g':m[BLASS]?'b':''}|${values?`${rated!.fill.get(m.id)}|${valueOf(m,rated!.parameter)?.r||''}|${categoryOf(rated!,m.label)}`:''}`)].join(';');
+    ...p.markers.map(m=>`${m.id}|${m.label}|${m.x}|${m.y}|${m.lx}|${m.ly}|${m.shape||''}|${m.kind}|${m.surface||''}|${m.paar||''}|${typeOf(m)}|${m[GRAU]?'g':m[BLASS]?'b':''}|${values?`${rated!.fill.get(m.id)}|${valueOf(m,rated!.parameter)?.r||''}|${categoryOf(rated!,m.label)}`:''}`)].join(';');
   if(cache?.key===key)return {...p,markers:cache.out};
   const out=place(p,auto,values?rated!:null,inks.get(inkKey(p.plan))||null);
   cache={key,out};return {...p,markers:out};
 }
 function place(p:Project,auto:boolean,rated:Rated|null,ink:Ink|null):Shown[]{
-  const r=markerSize(p),shown:Shown[]=p.markers.map(m=>{const b=rated?box(p,m,rated):undefined;return b?{...m,box:b}:{...m};});
+  const r=markerSize(p),einzeln:Einheit[]=p.markers.map(m=>{const b=rated?box(p,m,rated):undefined;return b?{...m,box:b}:{...m};});
+  // Doppelschild: wie ein einziges, breiteres Schild platzieren (Wertkästchen übereinander), erst am Ende in zwei Schilder teilen
+  const zweite=new Set<Einheit>();
+  for(const m of einzeln){const q=typeOf(m)==='PAK'?partner(einzeln,m) as Einheit|undefined:undefined;if(q&&Math.hypot(q.x-m.x,q.y-m.y)<=.01){m.mit=q;zweite.add(q);}}
+  const shown=einzeln.filter(m=>!zweite.has(m));platziere(p,shown,auto,ink);
+  return shown.flatMap(m=>m.mit?teile(p,m,r):[m]);
+}
+/** Doppelschild in die beiden Anzeige-Marker teilen: Schilder (und ein einzelnes Wertkästchen) nebeneinander, zwei Wertkästchen übereinander. */
+function teile(p:Project,e:Einheit,r:number):Shown[]{
+  const {mit,...a}=e,b=mit!,g=half(p,e),mx=e.lx,my=e.ly,px=e.x,py=e.y,versetzt=Math.hypot(px-mx,py-my)>.01,stapel=!!a.box&&!!b.box,kasten=!!(a.box||b.box);
+  const naht=mx-g.hw+r*.15+2*kante(p,a);
+  const gleich=!!a.surface&&a.surface===b.surface&&!a[GRAU]===!b[GRAU]&&!a[BLASS]===!b[BLASS];
+  const doppel=(erste:boolean):Doppel=>({erste,mx,my,px,py,naht,hw:g.hw,hh:g.hh,gleich:gleich&&!kasten,kasten});
+  if(stapel){
+    const ay=my-g.hh+half(p,a).hh,by=my+g.hh-half(p,b).hh,dx=r*.6;   // zwei Farbpunkte nebeneinander, damit beide Bewertungen sichtbar bleiben
+    return [{...a,x:px-dx,ly:ay,doppel:doppel(true)},{...b,...(e.auto?{auto:true}:{}),x:px+dx,y:py,lx:mx,ly:by,doppel:doppel(false)}];
+  }
+  const ax=naht-kante(p,a),bx=naht+kante(p,b);
+  // Hinweislinie und Probenstelle gehören zu einem der beiden (mit Wertkästchen: zu diesem), das andere Schild sitzt nur daran
+  const fuehrt=(erste:boolean)=>kasten?!!(erste?a:b).box:erste,an=(erste:boolean,x:number)=>versetzt&&fuehrt(erste)?{x:px,y:py}:{x,y:my,...(versetzt?{nurSchild:true as const}:{})};
+  return [{...a,lx:ax,ly:my,...an(true,ax),doppel:doppel(true)},{...b,...(e.auto?{auto:true}:{}),lx:bx,ly:my,...an(false,bx),doppel:doppel(false)}];
+}
+function platziere(p:Project,shown:Einheit[],auto:boolean,ink:Ink|null):void{
+  const r=markerSize(p);
   const rects=new Map<string,R>(),leaders:number[][]=[];
-  const rectAt=(m:Shown,x:number,y:number):R=>{const {hw,hh}=half(p,m);return {x0:x-hw,y0:y-hh,x1:x+hw,y1:y+hh};};
+  const rectAt=(m:Einheit,x:number,y:number):R=>{const {hw,hh}=half(p,m);return {x0:x-hw,y0:y-hh,x1:x+hw,y1:y+hh};};
   const points=shown.map(m=>({id:m.id,x:m.x,y:m.y,rad:m.kind==='fire'?r*1.4:m.surface&&surfaceBars(p.plan)?r*1.05:r*.55}));   // Flächenbalken braucht Platz
   // Feste Schilder zuerst: von Hand versetzte, Brandherde, und alles ohne Automatik
-  const free:Shown[]=[];
+  const free:Einheit[]=[];
   for(const m of shown){
     if(m.kind==='fire'||pinned(m)){rects.set(m.id,rectAt(m,m.lx,m.ly));if(pinned(m))leaders.push([m.x,m.y,m.lx,m.ly]);continue;}
     if(!auto){
-      if(m.box){const {hw}=half(p,m);m.lx=m.x+r*1.1+hw;m.ly=m.y;m.auto=true;leaders.push([m.x,m.y,m.lx,m.ly]);}
+      if(kasten(m)){const {hw}=half(p,m);m.lx=m.x+r*1.1+hw;m.ly=m.y;m.auto=true;leaders.push([m.x,m.y,m.lx,m.ly]);}
       rects.set(m.id,rectAt(m,m.lx,m.ly));continue;
     }
     free.push(m);
   }
-  if(!free.length)return shown;
+  if(!free.length)return;
   // Dichte Stellen zuerst, damit dort die besten Plätze vergeben werden
-  const crowd=(m:Shown)=>points.filter(q=>q.id!==m.id&&Math.hypot(q.x-m.x,q.y-m.y)<r*5).length;
+  const crowd=(m:Einheit)=>points.filter(q=>q.id!==m.id&&Math.hypot(q.x-m.x,q.y-m.y)<r*5).length;
   free.sort((a,b)=>crowd(b)-crowd(a)||a.y-b.y||a.x-b.x);
   const W=p.plan.width,H=p.plan.height;
-  const cost=(m:Shown,x:number,y:number,inPlace:boolean)=>{
-    const rc=rectAt(m,x,y),area=(rc.x1-rc.x0)*(rc.y1-rc.y0);let c=inkIn(ink,rc.x0,rc.y0,rc.x1,rc.y1)*(m.box?320:260);
+  const cost=(m:Einheit,x:number,y:number,inPlace:boolean)=>{
+    const rc=rectAt(m,x,y),area=(rc.x1-rc.x0)*(rc.y1-rc.y0);let c=inkIn(ink,rc.x0,rc.y0,rc.x1,rc.y1)*(kasten(m)?320:260);
     for(const [id,o] of rects)if(id!==m.id){const ov=overlap(rc,o);if(ov>0)c+=200+ov/area*1000;}
     for(const q of points){if(q.id===m.id){if(!inPlace&&q.x>rc.x0-q.rad&&q.x<rc.x1+q.rad&&q.y>rc.y0-q.rad&&q.y<rc.y1+q.rad)c+=1000;continue;}
       if(q.x>rc.x0-q.rad&&q.x<rc.x1+q.rad&&q.y>rc.y0-q.rad&&q.y<rc.y1+q.rad)c+=400;}
@@ -136,14 +172,14 @@ function place(p:Project,auto:boolean,rated:Rated|null,ink:Ink|null):Shown[]{
       for(const [id,o] of rects)if(id!==m.id&&segHitsRect(m.x,m.y,x,y,o))c+=60;
       for(const q of points)if(q.id!==m.id&&segHitsRect(m.x,m.y,x,y,{x0:q.x-q.rad,y0:q.y-q.rad,x1:q.x+q.rad,y1:q.y+q.rad}))c+=60;
     }
-    const outside=Math.max(0,-rc.x0)+Math.max(0,rc.x1-W)+Math.max(0,-rc.y0)+Math.max(0,rc.y1-H);if(outside>0)c+=(m.box?4:10)+outside/r;
+    const outside=Math.max(0,-rc.x0)+Math.max(0,rc.x1-W)+Math.max(0,-rc.y0)+Math.max(0,rc.y1-H);if(outside>0)c+=(kasten(m)?4:10)+outside/r;
     return c;
   };
   for(const m of free){
     let best={x:m.x,y:m.y,c:Infinity,inPlace:true};
-    if(!m.box){const c=cost(m,m.x,m.y,true);best={x:m.x,y:m.y,c,inPlace:true};if(c<3){rects.set(m.id,rectAt(m,m.x,m.y));continue;}}
+    if(!kasten(m)){const c=cost(m,m.x,m.y,true);best={x:m.x,y:m.y,c,inPlace:true};if(c<3){rects.set(m.id,rectAt(m,m.x,m.y));continue;}}
     const {hw,hh}=half(p,m);
-    for(let ring=0;ring<(m.box?10:6);ring++)for(let i=0;i<16;i++){
+    for(let ring=0;ring<(kasten(m)?10:6);ring++)for(let i=0;i<16;i++){
       const a=-Math.PI/4+i*Math.PI/8,ux=Math.cos(a),uy=Math.sin(a);
       // Abstand so, dass das Rechteck den Punkt nicht berührt (Rand des Rechtecks in Richtung a)
       const edge=Math.min(Math.abs(ux)>1e-6?hw/Math.abs(ux):Infinity,Math.abs(uy)>1e-6?hh/Math.abs(uy):Infinity);
@@ -153,8 +189,8 @@ function place(p:Project,auto:boolean,rated:Rated|null,ink:Ink|null):Shown[]{
     if(!best.inPlace){m.lx=best.x;m.ly=best.y;m.auto=true;leaders.push([m.x,m.y,m.lx,m.ly]);}
     rects.set(m.id,rectAt(m,m.lx,m.ly));
   }
-  return shown;
 }
+const kasten=(m:Einheit)=>!!(m.box||m.mit?.box);
 /** SVG eines Wertkästchens (Mitte lx/ly). */
 function boxSVG(m:Shown){
   const b=m.box!,x=m.lx-b.w/2,y=m.ly-b.h/2,fs=b.fs,ink=textOn(b.color);
@@ -164,7 +200,12 @@ function boxSVG(m:Shown){
 }
 /** Marker für Bildschirm und Export: Wertkästchen mit Hinweislinie, sonst das bisherige Schild – bei Automatik mit weißem Rand. */
 export function shownSVG(p:Project,m:Shown,selected=false,minSize=0,fill?:string){
-  const r=markerSize(p);
+  const r=markerSize(p),d=m.doppel;
+  // Herausgezoomt zeichnet der Bildschirm Schilder größer als im Plan (minSize): Abstand zur Naht mitvergrößern, damit sie sich nicht überdecken
+  if(d&&minSize>r){const f=minSize/r,um=(x:number)=>d.naht+(x-d.naht)*f;
+    if(m.box)m={...m,x:d.px+(m.x-d.px)*Math.max(1,minSize*1.8/r)};
+    else m={...m,x:m.x===m.lx&&m.y===m.ly?um(m.x):m.x,lx:um(m.lx)};}
+  if(d&&!d.kasten&&minSize){const w=Math.max(labelRadius(p,m)*Math.max(1,minSize/r),minSize*1.85);m={...m,tippX:d.naht+(d.erste?-w:w)};}
   if(m.box){
     const c=m.box.color,pr=Math.max(r*.5,minSize*.9);
     return `<g data-id="${m.id}">${selected?`<rect x="${m.lx-m.box.w/2-r*.35}" y="${m.ly-m.box.h/2-r*.35}" width="${m.box.w+r*.7}" height="${m.box.h+r*.7}" rx="${r*.4}" fill="none" stroke="#e0ae42" stroke-width="${r*.2}" stroke-dasharray="${r*.3} ${r*.2}"/>`:''}`
@@ -172,7 +213,9 @@ export function shownSVG(p:Project,m:Shown,selected=false,minSize=0,fill?:string
       +boxSVG(m)
       +`<g data-drag="point"><circle cx="${m.x}" cy="${m.y}" r="${Math.max(r*.85,minSize*1.85)}" fill="transparent"/><circle cx="${m.x}" cy="${m.y}" r="${pr}" fill="${c}" stroke="#ffffff" stroke-width="${pr*.35}" paint-order="stroke"/></g>${pointBar(p,m,pr,c)}</g>`;
   }
-  const halo=m.auto||autoLabels(p.plan)?(()=>{const {hw,hh}=half(p,m),k=m.kind==='fire'?.9:1;return `<rect x="${m.lx-hw*k-r*.12}" y="${m.ly-hh*k-r*.12}" width="${(hw*k+r*.12)*2}" height="${(hh*k+r*.12)*2}" rx="${Math.min(hw,hh)}" fill="#ffffff" fill-opacity=".85" pointer-events="none"/>`;})():'';
+  // Doppelschild: ein gemeinsamer Rand, gezeichnet vom ersten Schild (sonst läge der Rand des zweiten über dem ersten)
+  const zwei=d&&!d.kasten,hm=zwei?{lx:d.mx,ly:d.my,hw:d.hw,hh:d.hh}:{lx:m.lx,ly:m.ly,...half(p,m)};
+  const halo=!(d&&(d.kasten||!d.erste))&&(m.auto||autoLabels(p.plan))?(()=>{const {hw,hh}=hm,k=m.kind==='fire'?.9:1;return `<rect x="${hm.lx-hw*k-r*.12}" y="${hm.ly-hh*k-r*.12}" width="${(hw*k+r*.12)*2}" height="${(hh*k+r*.12)*2}" rx="${Math.min(hw,hh)}" fill="#ffffff" fill-opacity=".85" pointer-events="none"/>`;})():'';
   return (m.kind==='fire'||m[BLASS]?'':halo)+markerSVG(p,m,selected,minSize,fill)+surfaceBar(p,m,minSize,fill);
 }
 /** Oberflächenart an der Probenstelle (Wertkästchen): Balken oben/links/unten am farbigen Punkt. */
@@ -184,7 +227,10 @@ function pointBar(p:Project,m:Shown,pr:number,c:string){
 /** Oberflächenart am Schild: Balken oben (Untersicht), links (Ansicht), unten (Aufsicht). */
 function surfaceBar(p:Project,m:Shown,minSize=0,fill?:string){
   if(m.kind!=='sample'||!m.surface||m.surface==='other'||!surfaceBars(p.plan)||m[GRAU]||m[BLASS])return '';   // grau/blass: ohne Oberflächen-Balken
-  const r=Math.max(markerSize(p),minSize),k=r/markerSize(p),{hw,hh}=half(p,m),w=hw*k,h=hh*k,t=r*.3,c=fill||'#17665e';
-  const box:Record<Exclude<Surface,'other'>,[number,number,number,number]>={ceiling:[m.lx-w*.75,m.ly-h-t*1.1,w*1.5,t],floor:[m.lx-w*.75,m.ly+h+t*.1,w*1.5,t],wall:[m.lx-w-t*1.1,m.ly-h*.75,t,h*1.5]};
-  const [x,y,bw,bh]=box[m.surface];return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${t*.3}" fill="${c}" stroke="#ffffff" stroke-width="${t*.35}" paint-order="stroke" pointer-events="none"/>`;
+  const r=Math.max(markerSize(p),minSize),k=r/markerSize(p),d=m.doppel,eins=!!d?.gleich;
+  if(eins&&!d!.erste)return '';   // Doppelschild mit gleicher Oberflächenart: ein gemeinsamer Balken über beide
+  const {hw,hh}=eins?d!:half(p,m),w=hw*k,h=hh*k,t=r*.3,c=fill?eins?'#1d2a33':fill:'#17665e';
+  if(eins)m={...m,lx:d!.naht+(d!.mx-d!.naht)*k,ly:d!.my};
+  const box:Record<Exclude<Surface,'other'>,[number,number,number,number]>={ceiling:[m.lx-w*.75,m.ly-h-t*1.1,w*1.5,t],floor:[m.lx-w*.75,m.ly+h+t*.1,w*1.5,t],wall:[d&&!d.erste?m.lx+w+t*.1:m.lx-w-t*1.1,m.ly-h*.75,t,h*1.5]};   // rechtes Schild: Balken rechts, links sitzt die PAK-Probe
+  const [x,y,bw,bh]=box[m.surface as Exclude<Surface,'other'>];return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${t*.3}" fill="${c}" stroke="#ffffff" stroke-width="${t*.35}" paint-order="stroke" pointer-events="none"/>`;
 }

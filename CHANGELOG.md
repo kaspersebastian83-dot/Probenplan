@@ -1,5 +1,16 @@
 # Änderungen
 
+## 2.15.0 – 29. Dezember 2026 · Doppelschild: PAK- und Chloridprobe an derselben Stelle
+
+Anlass (Rückmeldung aus dem Büro, 29.12.2026): PAK- und Chloridproben werden fast immer an derselben Stelle genommen. Im Plan mussten dafür zwei Punkte gesetzt werden, die sich nur stark vergrößert dicht nebeneinander setzen ließen. Entscheidung Dr. S: Variante „Doppelschild“.
+
+- **Ein Tipp setzt beide.** Der Hinweis nennt „P1 + P4“, die Probenliste „PAK mit P4“. Beide liegen auf demselben Punkt; auch Ziehen aus der Liste setzt das Paar, Rückgängig nimmt beide zurück.
+- **Schilder Kante an Kante**: Kreis (PAK) und Quadrat (Chlorid), auf dem Bildschirm, im Planblatt, in der Anlage und in der Ergebniskarte. Bei gleicher Oberflächenart ein gemeinsamer Balken, bei versetztem Schild eine gemeinsame Hinweislinie. Jede Probe behält Nummer, Laborwert und Farbe.
+- **Zusammen verschieben, trennen, zusammenlegen**: „Einzeln setzen“ im Hinweis; in der Probenkarte „Trennen“ bzw. „Mit P4 zusammenlegen“ für schon gesetzte Punkte mit derselben Bezeichnung. Ist das Gegenstück schon gesetzt, legt ein Tipp auf seinen Punkt die offene Probe daran.
+- **Woher das Paar kommt**: aus der LabelKit-Datei – Verweis `sourcePakId` von „PAK → Chlorid“ (solange die Bezeichnung nicht widerspricht), sonst dieselbe Bezeichnung, wenn sie eindeutig ist. Geraten wird nie; schon gesetzte Punkte werden nie von selbst zusammengelegt.
+- Projektdatei: Feld `paar` an der Chloridprobe, Formatnummer unverändert. Ältere Fassungen lassen es weg.
+- Tests: `tests/paar.mjs`, `tests/paar-browser.mjs`.
+
 ## 2.14.2 – 28. Dezember 2026 · Asbestgehalt „0 %“ ist kein Nachweis
 
 Entscheidung Dr. S (28.12.2026): Steht im Prüfbericht als Asbestgehalt „0 %“, gilt die Probe als „kein Asbest nachgewiesen“ – jetzt in allen Spektron-Apps gleich. Nennt der Prüfbericht eine Asbestart (z. B. Chrysotil), bleibt es „nachgewiesen“.
