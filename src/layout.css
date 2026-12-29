@@ -277,7 +277,7 @@ dialog.export-card label.export-check input{width:auto;margin:0}
 #warp-loupe .cross{stroke:#e8912d;fill:none}
 #stage.warping #drawing{cursor:crosshair}
 #warp-actions .warp-buttons{display:flex;gap:8px}
-#stage[data-mode=warp] #mode-hint{visibility:hidden}
+#stage[data-mode=warp] #pk-hinweis{display:none}   /* der Text steht schon in der Leiste oben; die leere Karte verdeckte die Ecken 3 und 4 */
 
 /* Skizze */
 .welcome-sketch{margin-top:10px;background:#fff;border:1.5px solid var(--kit-accent);color:var(--kit-accent);font-weight:700}.welcome-sketch-hint{display:block;margin:6px 0 4px}
@@ -310,7 +310,7 @@ dialog.export-card label.export-check input{width:auto;margin:0}
 .wand-optionen label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;flex:1 1 220px}
 .wand-vorschau{display:flex;flex-direction:column;gap:14px;margin:10px 0}
 .wand-vorschau img{width:100%;height:auto;border:1px solid var(--kit-line);border-radius:8px;background:#fff}
-#wand-dialog .dialog-actions{position:sticky;bottom:-1px;background:#fff;padding:10px 0 4px;margin:0;border-top:1px solid var(--kit-line)}
+#wand-dialog .dialog-actions{position:sticky;bottom:-30px;background:#fff;padding:10px 0 14px;margin:0;border-top:1px solid var(--kit-line)}
 #raumbuch-dialog h2{margin:6px 0 4px}
 .raumbuch-table-wrap{overflow:auto;margin:10px 0;border:1px solid var(--kit-line);border-radius:8px}
 .raumbuch-table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -399,7 +399,7 @@ label.pflicht-offen>input,label.pflicht-offen>select{border-color:#d9a400!import
 .pl-badge{flex:none;min-width:36px;padding:1px 5px;border:2px solid #17665e;border-radius:50%;color:#17665e;font-size:11px;font-weight:700;line-height:1.25;text-align:center}
 .pl-badge.square{border-radius:3px}
 .pl-badge.diamond{position:relative;border-color:transparent}
-.pl-badge.diamond::before{content:'';position:absolute;inset:1px;border:2px solid #17665e;border-radius:2px;transform:rotate(45deg)}
+.pl-badge.diamond::before{content:'';position:absolute;left:50%;top:50%;width:21px;height:21px;border:2px solid #17665e;border-radius:2px;transform:translate(-50%,-50%) scaleX(1.25) rotate(45deg)}
 .pl-badge.open{border-style:dashed}
 .pl-badge.diamond.open{border-style:solid;border-color:transparent}
 .pl-badge.diamond.open::before{border-style:dashed}

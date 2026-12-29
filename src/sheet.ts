@@ -26,6 +26,8 @@ export interface SheetLayout {
   frame:Box;plan:Box;legend:Box;ns:Box;title:Box;
   /** Maßstabszahl N (1:N) oder null ohne Kalibrierung. */
   ratio:number|null;
+  /** Schriftgröße in mm; auf der Planseite der Anlage kleiner, wenn die Legende sonst nicht passt. */
+  fs:number;
   /** Millimeter auf dem Blatt je Planeinheit. */
   mmPerUnit:number;
   bounds:{x:number;y:number;width:number;height:number};
@@ -41,9 +43,9 @@ export const vorlaeufigHinweis=(p:Project,rated:Rated|null|undefined)=>rated?vor
 const VORLAEUFIG_ROT='#B3261E';
 function hasLegendEntries(p:Project,rated?:Rated|null){return legendLayout(p,1000,10,rated).entries.length>0;}
 /** Wählt Ausrichtung und Anordnung mit dem größten genormten Maßstab (bzw. der größten Darstellung ohne Kalibrierung). */
-export function sheetLayout(p:Project,paper:Paper,rated?:Rated|null):SheetLayout{
-  p=labeled(p,rated);
-  const b=contentBounds(p),mpu=metersPerUnit(p.plan),fs=font(paper),tw=title(paper).width;
+export function sheetLayout(roh:Project,paper:Paper,rated?:Rated|null,fs=font(paper)):SheetLayout{
+  const p=labeled(roh,rated);
+  const b=contentBounds(p),mpu=metersPerUnit(p.plan),tw=title(paper).width;
   const candidates:SheetLayout[]=[];
   // Reihenfolge = Vorrang bei gleichem Maßstab: quer mit Seitenleiste, hoch mit Fußleiste.
   const M=paper==='anlage'||paper==='bild'?NO_MARGIN:MARGIN;
@@ -65,9 +67,10 @@ export function sheetLayout(p:Project,paper:Paper,rated?:Rated|null):SheetLayout
     let ratio:number|null=null,mm:number;
     if(mpu){const found=SCALES.find(n=>b.width*mpu*1000/n<=iw&&b.height*mpu*1000/n<=ih);if(found){ratio=found;mm=mpu*1000/found;}else mm=Math.min(iw/b.width,ih/b.height);}
     else mm=Math.min(iw/b.width,ih/b.height);
-    candidates.push({paper,landscape,width,height,style,frame,plan,legend,ns,title:titleBox,ratio,mmPerUnit:mm,bounds:b});
+    candidates.push({paper,landscape,width,height,style,frame,plan,legend,ns,title:titleBox,ratio,fs,mmPerUnit:mm,bounds:b});
   }
-  if(!candidates.length)throw Error(paper==='bild'?'Die Legende passt nicht neben das Schriftfeld. Bitte Bezeichnungen kürzen, Kategorien zusammenfassen oder „Mit Schriftfeld“ abwählen.':paper==='anlage'?'Die Legende passt nicht auf die Planseite der Anlage. Bitte Bezeichnungen kürzen bzw. Kategorien zusammenfassen.':`Die Legende passt nicht auf ${PAPERS[paper].label}. Bitte ${paper==='a4'?'A3 wählen oder ':''}Bezeichnungen kürzen bzw. Kategorien zusammenfassen.`);
+  if(!candidates.length&&paper==='anlage'&&fs>font(paper)*.8)return sheetLayout(roh,paper,rated,fs*.9);   // nur hochkant möglich: lieber kleinere Schrift als keine Anlage
+  if(!candidates.length)throw Error(paper==='bild'?'Die Legende passt nicht neben das Schriftfeld. Bitte Bezeichnungen kürzen, Kategorien zusammenfassen oder „Mit Schriftfeld“ abwählen.':paper==='anlage'?'Die Legende passt nicht auf die Planseite der Anlage. Bitte unter „Ergebniskarte einstellen“ nur einen Parameter wählen, Bezeichnungen kürzen oder Kategorien zusammenfassen.':`Die Legende passt nicht auf ${PAPERS[paper].label}. Bitte ${paper==='a4'?'A3 wählen oder ':''}Bezeichnungen kürzen bzw. Kategorien zusammenfassen.`);
   // Größter Maßstab (kleinstes N) gewinnt; bei Gleichstand die größere Darstellung, sonst die Reihenfolge oben.
   return candidates.reduce((best,c)=>{const nb=best.ratio??Infinity,nc=c.ratio??Infinity;if(nc!==nb)return nc<nb?c:best;return c.mmPerUnit>best.mmPerUnit*1.0001?c:best;});
 }
@@ -85,7 +88,7 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
   p=labeled(p,rated);
   const k=dpi/25.4,canvas=document.createElement('canvas');canvas.width=Math.round(layout.width*k);canvas.height=Math.round(layout.height*k);
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Kein Bildspeicher verfügbar.');
-  const L=layout,fs=font(L.paper),ink='#1d2a33',muted='#5d6b66',line=(w:number)=>{ctx.lineWidth=w*k;ctx.strokeStyle=ink;};
+  const L=layout,fs=L.fs,ink='#1d2a33',muted='#5d6b66',line=(w:number)=>{ctx.lineWidth=w*k;ctx.strokeStyle=ink;};
   const text=(s:string,x:number,y:number,size:number,opts:{bold?:boolean;color?:string;max?:number;align?:CanvasTextAlign}={})=>{ctx.font=`${opts.bold?'bold ':''}${size*k}px Arial`;ctx.fillStyle=opts.color||ink;ctx.textAlign=opts.align||'left';ctx.fillText(s,x*k,y*k,opts.max?opts.max*k:undefined);ctx.textAlign='left';};
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   // Plan in exaktem Maßstab, zentriert im Planfeld.
@@ -127,7 +130,7 @@ export async function renderSheet(p:Project,layout:SheetLayout,rated:Rated|null|
       line(.25);ctx.strokeRect(x*k,top*k,bar.mm*k,hgt*k);
       const labelEvery=seg>=7?1:seg*2>=7?2:bar.segments;
       for(let i=0;i<=bar.segments;i++)if(i%labelEvery===0||i===bar.segments)text(i===bar.segments?`${de(bar.meters)} m`:de(bar.meters/bar.segments*i),x+i*seg,top+hgt+3.2,fs*.85,{align:i===0?'left':'center'});
-    }else{text('Ohne Maßstab',x,cy-1,fs*1.05,{bold:true});text('Plan nicht kalibriert – Strecke messen in der Liste',x,cy+3,fs*.8,{color:muted,max:room});}
+    }else{text('Ohne Maßstab',x,cy-1,fs*1.05,{bold:true});text('Darstellung nicht maßstäblich',x,cy+3,fs*.8,{color:muted,max:room});}
   }
   // Schriftfeld.
   {const T=L.title,logo=await loadImage(logoUrl,'Firmenlogo'),lh=11,lw=lh*logo.naturalWidth/logo.naturalHeight;

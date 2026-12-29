@@ -219,7 +219,7 @@ export class Oberflaeche{
   const stage=$('drawing').getBoundingClientRect();if(!this.hooks.project()||this.hooks.cropping())return {top:0,right:0,bottom:0,left:0};   // gemessen an der Zeichenfläche: auf dem Telefon liegen die Leisten darüber, nicht darauf
   let top=0,bottom=0;
   for(const id of ['pk-oben','pk-plaene']){const e=document.getElementById(id);if(!e||!e.offsetParent)continue;const r=e.getBoundingClientRect();if(r.height&&r.bottom>stage.top&&r.top<stage.bottom)top=Math.max(top,r.bottom-stage.top+6);}
-  for(const sel of ['#pk-hinweis','.zoom-controls']){const e=document.querySelector<HTMLElement>(sel);if(!e||!e.offsetParent)continue;const r=e.getBoundingClientRect();if(r.height)bottom=Math.max(bottom,stage.bottom-r.top+6);}
+  for(const sel of ['#pk-hinweis','.zoom-controls','.canvas-footer.pk-legende']){const e=document.querySelector<HTMLElement>(sel);if(!e||!e.offsetParent)continue;const r=e.getBoundingClientRect();if(r.height)bottom=Math.max(bottom,stage.bottom-r.top+6);}
   return {top:Math.min(top,stage.height*.3),right:0,bottom:Math.min(bottom,stage.height*.25),left:0};
  }
 
