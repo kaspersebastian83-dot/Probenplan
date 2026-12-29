@@ -28,6 +28,12 @@ await ok('LabelKit: ohne Verweis zählt dieselbe Bezeichnung – nur, wenn sie e
   assert.deepEqual(paare([wisch(11,1,'EG Küche')],[wisch(21,3,'EG Küche','Wand','Ansicht')]),{},'andere Stelle');
   assert.deepEqual(paare([wisch(11,1,'','')],[wisch(21,3,'','')]),{},'ohne Bezeichnung kein Paar');
 });
+await ok('LabelKit: Eindeutig heißt eindeutig in der ganzen Probenliste – ein verknüpftes Paar macht die übrigen gleichnamigen nicht eindeutig',()=>{
+  const pak=[wisch(11,1,'EG Küche'),wisch(12,2,'EG Küche')];
+  assert.deepEqual(paare(pak,[wisch(21,4,'EG Küche','Decke','Untersicht',{sourcePakId:11}),wisch(22,5,'EG Küche')]),{P4:'P1'},'P2 und P5 können an verschiedenen Stellen der Decke liegen');
+  assert.deepEqual(paare(pak,[wisch(21,4,'EG Küche','Decke','Untersicht',{sourcePakId:11}),wisch(22,5,'EG Küche','Decke','Untersicht',{sourcePakId:12})]),{P4:'P1',P5:'P2'},'beide verknüpft: zwei Paare');
+  assert.deepEqual(paare([pak[0]],[wisch(21,4,'EG Küche','Decke','Untersicht',{sourcePakId:11}),wisch(22,5,'EG Küche')]),{P4:'P1'});
+});
 await ok('LabelKit: Verweis auf eine inzwischen umbenannte Probe ergibt kein Paar; gleiche Kennungen allein auch nicht',()=>{
   assert.deepEqual(paare([wisch(11,1,'EG Küche')],[wisch(21,3,'EG Bad','Decke','Untersicht',{sourcePakId:11})]),{});
   assert.deepEqual(paare([wisch(1,1,'EG Küche')],[wisch(1,3,'EG Bad')]),{});

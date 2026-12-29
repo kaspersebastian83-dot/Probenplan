@@ -63,7 +63,7 @@ export interface PaarQuelle {label:string;id:string;quelle:string;felder:string[
 const feld=(s:string)=>s.normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
 /** Paare aus der LabelKit-Datei: Chlorid-Nummer → PAK-Nummer. Zuerst der Verweis, den LabelKit beim Übertragen „PAK → Chlorid“ speichert
  *  (nur, solange die Bezeichnung nicht widerspricht), sonst dieselbe Bezeichnung (Raum, Bauteil, Oberflächenart), wenn sie auf beiden
- *  Seiten genau einmal vorkommt. Nie geraten. */
+ *  Seiten in der ganzen Probenliste genau einmal vorkommt. Nie geraten. */
 export function paareAusLabelkit(pak:readonly PaarQuelle[],chlorid:readonly PaarQuelle[]):Map<string,string>{
   const out=new Map<string,string>(),frei=new Set(pak),offen:PaarQuelle[]=[];
   const vertraegt=(a:PaarQuelle,b:PaarQuelle)=>a.felder.every((f,i)=>{const x=feld(f),y=feld(b.felder[i]||'');return !x||!y||x===y;});
@@ -74,7 +74,9 @@ export function paareAusLabelkit(pak:readonly PaarQuelle[],chlorid:readonly Paar
   }
   const key=(p:PaarQuelle)=>p.wischprobe&&feld(p.felder[0]||'')&&feld(p.felder[1]||'')?p.felder.map(feld).join('|'):'';
   const zahl=(list:Iterable<PaarQuelle>)=>{const m=new Map<string,PaarQuelle[]>();for(const p of list){const k=key(p);if(k)m.set(k,[...(m.get(k)||[]),p]);}return m;};
-  const links=zahl(frei),rechts=zahl(offen);
-  for(const [k,c] of rechts){const p=links.get(k);if(c.length===1&&p?.length===1)out.set(c[0].label,p[0].label);}
+  // Eindeutig in der ganzen Probenliste, nicht erst unter den übrig gebliebenen: Sind P1 und P4 verknüpft, können zwei weitere
+  // gleichnamige Proben (P2, P5) trotzdem an verschiedenen Stellen liegen (Hinweis Dr. S, 29.12.2026)
+  const links=zahl(pak),rechts=zahl(chlorid);
+  for(const c of offen){const k=key(c),p=links.get(k);if(k&&rechts.get(k)!.length===1&&p?.length===1&&frei.has(p[0]))out.set(c.label,p[0].label);}
   return out;
 }
