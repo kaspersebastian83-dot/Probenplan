@@ -92,6 +92,29 @@ try{
   await fs(page,'write',[NAME,'Laborergebnisse'],'_Ergebnisse.json',labErgebnisse());await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.locator('#resultkit-warning').waitFor({state:'hidden'});
  });
+ await check('2.18.0: In ResultKit zurückgenommen – Knopf entfernt die Werte nach Rückfrage, Strg+Z holt sie zurück',async()=>{
+  // Eigener Browserbereich mit derselben Projektdatei: Der Ablauf unten soll keine zusätzlichen Speicherstände bekommen.
+  const stand=await saved(page),bereich=await browser.newContext({viewport:{width:1366,height:768}});await(async page=>{page.on('pageerror',e=>errors.push(e.message));
+  const roh=JSON.parse(labErgebnisse()),alt=roh.berichte[0].bericht;roh.berichte=[];roh.ersetzt=[{bericht:alt,durch:[]}];
+  await page.goto(base);await fs(page,'setup',NAME,svg,labXML(),JSON.stringify(roh));await fs(page,'write',[NAME,'Pläne'],FILE,JSON.stringify(stand));
+  await page.goto(`${base}/?projekt=${encodeURIComponent(NAME)}`);await page.locator('#welcome').waitFor({state:'hidden'});const vorher=stand;
+  const leiste=page.locator('#resultkit-warning'),knopf=page.locator('#resultkit-warning-go'),dialog=page.locator('#ask-dialog');
+  await leiste.and(page.locator('[data-fall=zurueckgenommen]:not([hidden])')).waitFor();
+  assert.equal((await page.locator('#resultkit-warning-text').textContent()).trim(),`⚠ Prüfbericht ${alt} ist in ResultKit zurückgenommen. Im Plan stehen noch 9 Proben mit den alten Werten.`);
+  assert.equal((await knopf.textContent()).trim(),'Alte Werte entfernen …');
+  await pk.proben(page);await page.locator('#lab-folder-dialog .lab-resultkit',{hasText:'zurzeit kein Prüfbericht übernommen'}).waitFor();await page.locator('#lab-folder-dialog .close').click();
+  await knopf.click();await dialog.waitFor();await dialog.getByRole('button',{name:'Abbrechen'}).click();assert.ok(await leiste.isVisible(),'Abbrechen ändert nichts');
+  await knopf.click();await dialog.getByRole('button',{name:'Werte entfernen'}).click();await leiste.waitFor({state:'hidden'});
+  await page.waitForTimeout(900);const ohne=await saved(page);
+  assert.ok(![...ohne.markers.map(m=>m.lab),...ohne.pending].some(r=>r.werte||r.labNr||r.bericht||r.reportId),'keine Werte und keine Herkunft mehr');
+  assert.deepEqual([ohne.markers.map(m=>[m.label,m.x,m.y,m.lab.desc]),ohne.pending.map(r=>[r.label,r.desc])],[vorher.markers.map(m=>[m.label,m.x,m.y,m.lab.desc]),vorher.pending.map(r=>[r.label,r.desc])],'Punkte und Beschreibungen bleiben');
+  assert.ok(await page.locator('#results-toggle').isDisabled(),'Ergebniskarte ohne Werte aus');
+  await page.keyboard.press('Control+z');await leiste.waitFor();await page.waitForTimeout(900);assert.deepEqual((await saved(page)).markers,vorher.markers,'Strg+Z holt die Werte zurück');
+  // Wieder übernommen, wenn die Werte draußen sind: wie neue Ergebnisse angeboten
+  await page.keyboard.press('Control+y');await leiste.waitFor({state:'hidden'});await fs(page,'write',[NAME,'Laborergebnisse'],'_Ergebnisse.json',labErgebnisse());await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.locator('#resultkit-warning-text',{hasText:'Ergebnisse sind da – 1 gesetzter Punkt kann jetzt eingefärbt werden.'}).waitFor();
+  })(await bereich.newPage());await bereich.close();
+ });
  await check('Neu laden mit ?projekt= öffnet die Datei aus dem Ordner',async()=>{
   await page.reload();await page.locator('#welcome').waitFor({state:'hidden'});assert.equal(await page.locator('#count').textContent(),'1');assert.match(await page.locator('#saved').textContent(),/Pläne/);
  });
