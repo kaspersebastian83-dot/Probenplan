@@ -5,6 +5,7 @@ import {build} from './docx';
 import {annexBlocks,annexChecks,bohrkernNummern,collectSamples,photoLabels,scaleNotes,type AnnexCheck,type AnnexImage,type AnnexPhoto,type AnnexPlanPage,type AnnexSample,type AnnexSource} from './annex';
 import {renderSheet,sheetLayout,vorlaeufigHinweis} from './sheet';
 import {drawPlanContent} from './export';
+import {ensureInk,labeled,type Shown} from './labels';
 import {clone,floorName,markerSize,sheetCount,sheetProject,type Project} from './model';
 import {hasValues,prepare,rateMarkers} from './results';
 import {berichtQuellen,vorlaeufigeBerichte,vorlaeufigText} from './lab-provenance';
@@ -43,8 +44,9 @@ async function planPages(p:Project,o:AnnexOptions):Promise<AnnexPlanPage[]>{
 /** Ausschnitt um eine Probe (ohne Maßstab) mit Markierungsring. */
 async function excerpts(p:Project,o:AnnexOptions,samples:AnnexSample[]){
   for(let i=0;i<sheetCount(p);i++){
-    const view=clone(sheetProject(p,i)),rated=o.results?rateMarkers(view):null,span=Math.max(view.plan.width,view.plan.height)*.3,r=markerSize(view);
-    for(const m of view.markers){if(m.kind!=='sample')continue;const s=samples.find(x=>x.label===m.label&&x.placed);if(!s)continue;
+    const view=clone(sheetProject(p,i)),rated=o.results?rateMarkers(view):null,span=Math.max(view.plan.width,view.plan.height)*.3,r=markerSize(view);await ensureInk(view.plan);const anzeige=new Map((labeled(view,rated).markers as Shown[]).map(m=>[m.id,m]));
+    for(const roh of view.markers){const a=anzeige.get(roh.id),m=a?.doppel&&!a.auto&&!a.doppel.kasten?{...roh,lx:a.lx,ly:a.ly}:roh;   // Doppelschild: Ring um das eigene Schild, nicht um die Naht
+      if(m.kind!=='sample')continue;const s=samples.find(x=>x.label===m.label&&x.placed);if(!s)continue;
       o.progress?.(`Lage ${m.label} …`);
       const box={x:m.lx-span*.75,y:m.ly-span*.5,width:span*1.5,height:span},W=900,k=W/box.width;let canvas:HTMLCanvasElement|null=document.createElement('canvas');
       try{canvas.width=W;canvas.height=Math.round(box.height*k);const ctx=canvas.getContext('2d');if(!ctx)throw Error('Kein Bildspeicher verfügbar.');

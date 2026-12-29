@@ -74,15 +74,16 @@ export function applyLabImport(project:Project,report:LabReport,choices:Readonly
  next.pending=next.pending.filter(r=>!storno.has(r.label.toUpperCase()));const genommen=offen-next.pending.length;
  const occupied=new Set([...allMarkers(next),...allAreas(next),...next.pending,...report.rows].map(r=>r.label.toUpperCase()).concat([...storno]));
  let number=Math.max(next.nextSample,...[...report.rows.map(r=>r.label),...(report.storniert||[]).map(s=>s.label)].map(l=>pZahl(l)+1).filter(Number.isSafeInteger)),accepted=0;   // 2.12.0: A-Nummern zählen den P-Zähler nicht
+ const umbenannt=new Map<string,string>(),neu:LabSample[]=[];
  for(const input of report.rows){
   const choice=choices.get(input),hit=[...allMarkers(next),...allAreas(next),...next.pending].find(r=>r.label.toUpperCase()===input.label.toUpperCase());
   if(choice==='skip')continue;
   if(hit&&choice!=='update'&&choice!=='next')throw Error(`${input.label}: Herkunftskonflikt bitte ausdrücklich auflösen.`);
-  const row:LabSample={label:input.label,ref:input.ref,desc:input.desc,...(input.art!==undefined?{art:input.art}:{}),...(input.labNr!==undefined?{labNr:input.labNr}:{}),...(input.datum!==undefined?{datum:input.datum}:{}),...(input.werte?{werte:input.werte.map(w=>({...w}))}:{}),bericht:origin.bericht,reportId:origin.id,...(input.typ?{typ:input.typ}:{}),...(input.shape?{shape:input.shape}:{}),...(input.surface?{surface:input.surface}:{}),...(input.raum?{raum:input.raum}:{})};
+  const row:LabSample={label:input.label,ref:input.ref,desc:input.desc,...(input.art!==undefined?{art:input.art}:{}),...(input.labNr!==undefined?{labNr:input.labNr}:{}),...(input.datum!==undefined?{datum:input.datum}:{}),...(input.werte?{werte:input.werte.map(w=>({...w}))}:{}),bericht:origin.bericht,reportId:origin.id,...(input.typ?{typ:input.typ}:{}),...(input.shape?{shape:input.shape}:{}),...(input.surface?{surface:input.surface}:{}),...(input.raum?{raum:input.raum}:{}),...(input.paar?{paar:input.paar}:{})};
   if(choice==='update'){
    if(!hit||('kind' in hit&&hit.kind!=='sample')||'points' in hit)throw Error(`${input.label}: Nur Laborproben oder Probenmarker können ersetzt werden.`);
    // Probenart aus LabelKit (Form/Legende) bleibt erhalten, auch wenn der Laborbericht eine andere Probenart nennt
-   const {label,typ,shape,surface,raum,...lab}=row;
+   const {label,typ,shape,surface,raum,paar,...lab}=row;void paar;   // gesetzte Punkte werden nie still zusammengelegt
    // Raum aus LabelKit füllt nur einen leeren Marker; eine Eingabe in PlanKit bleibt.
    if('kind' in hit&&raum&&!hit.raum)hit.raum=raum;
    // Oberflächenart aus LabelKit füllt nur einen leeren Marker; eine Eingabe in PlanKit bleibt.
@@ -90,13 +91,15 @@ export function applyLabImport(project:Project,report:LabReport,choices:Readonly
    if('kind' in hit&&shape){if(shape==='circle')delete hit.shape;else hit.shape=shape;}
    const merged=mergeLab('kind' in hit?hit.lab:hit,lab);if((merged.werte?.length||0)>300)throw Error(`${input.label}: Zu viele Messwerte (maximal 300 je Probe).`);
    if('kind' in hit){const old=hit.typ||typ||typeFromArt(hit.lab?.art)?.typ;if(old&&!hit.typ){hit.typ=old;if(!hit.shape&&shapeForType(old)!=='circle')hit.shape=shapeForType(old);}hit.note=row.desc;hit.lab=merged;}
-   else{const old=hit.typ||typeFromArt(hit.art)?.typ||typ;const rest:Partial<LabSample>={...row};for(const k of ['art','labNr','datum','bericht','reportId','werte'] as const){delete hit[k];delete rest[k];}Object.assign(hit,rest,merged);if(old)hit.typ=old;else delete hit.typ;}
+   else{const old=hit.typ||typeFromArt(hit.art)?.typ||typ;const rest:Partial<LabSample>={...row};for(const k of ['art','labNr','datum','bericht','reportId','werte'] as const){delete hit[k];delete rest[k];}if(report.herkunft==='labelkit')delete hit.paar;Object.assign(hit,rest,merged);if(old)hit.typ=old;else delete hit.typ;}
   }else{
-   if(choice==='next'){while(occupied.has(`P${number}`))number++;if(number>=999999999)throw Error('Probenzähler ausgeschöpft.');row.label=`P${number++}`;}
+   if(choice==='next'){while(occupied.has(`P${number}`))number++;if(number>=999999999)throw Error('Probenzähler ausgeschöpft.');row.label=`P${number++}`;umbenannt.set(input.label.toUpperCase(),row.label);}
    occupied.add(row.label);next.pending.push(row);
   }
-  accepted++;{const z=pZahl(row.label)+1;if(Number.isSafeInteger(z))number=Math.max(number,z);}
+  neu.push(row);accepted++;{const z=pZahl(row.label)+1;if(Number.isSafeInteger(z))number=Math.max(number,z);}
  }
+ // „Nächste freie P-Nummer“: Verweise auf das Gegenstück (Doppelschild) ziehen mit – sonst zeigten sie auf eine fremde Probe
+ if(umbenannt.size){const ids=new Set(neu.map(r=>r.label));for(const r of next.pending)if(ids.has(r.label)&&r.paar)r.paar=umbenannt.get(r.paar.toUpperCase())??r.paar;}
  // Preserve identity for a no-op so callers can skip history and persistence.
  // Ausnahme: Stornierte Nummern liegen über dem Zähler – dann nur den Zähler nachziehen (Nummer bleibt vergeben).
  if(!accepted&&!genommen){

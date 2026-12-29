@@ -2,6 +2,7 @@
 // zuerst im selben Raum, danach im nächsten Raum (Geschoss, dann Raum). Reine Rechnung, ohne DOM.
 import {floorRank,splitRoom,roomKey} from './raumbuch';
 import type {LabSample} from './model';
+import {offenerPartner,paarText} from './paar';
 
 export const WEITER_KEY='plankit-weiter-platzieren';
 /** Standard: an. Abschaltbar (gilt je Browser), dann platziert PlanKit wie bisher eine Probe und kehrt zur Ansicht zurück. */
@@ -31,6 +32,7 @@ export function sortiere(pending:readonly LabSample[]):LabSample[]{
  *  (erst die danach, dann von vorn im Raum), sonst der nächste Raum; nach dem letzten Raum wieder von vorn.
  *  Dient nach dem Platzieren (Probe ist noch in der Liste) und für „Überspringen“. */
 export function naechste(pending:readonly LabSample[],label:string):string|null{
+  const mit=offenerPartner(pending,pending.find(r=>r.label===label));if(mit)pending=pending.filter(r=>r!==mit);   // Doppelschild: beide sind zusammen dran
   const seq=sortiere(pending),cur=seq.findIndex(r=>r.label===label),others=seq.filter(r=>r.label!==label);
   if(!others.length)return null;
   if(cur>=0){
@@ -40,9 +42,11 @@ export function naechste(pending:readonly LabSample[],label:string):string|null{
   return (others.find(r=>seq.indexOf(r)>cur)||others[0]).label;
 }
 /** Anzeige im Hinweisfeld: „P11 · EG Flur · Decke · Untersicht“ (die Beschreibung aus LabelKit enthält den Raum bereits). */
-export function jetztText(r:LabSample):string{
+export function jetztText(r:LabSample,mit?:LabSample):string{
   const teile=(r.desc||'').split(/,\s*/).map(s=>s.trim()).filter(Boolean);
   if(r.raum&&!teile.some(t=>t.toLowerCase()===r.raum!.toLowerCase()))teile.unshift(r.raum);
   if(!teile.length&&r.ref)teile.push(r.ref);
+  // Doppelschild: „P1 + P4 · EG Küche · Decke“ – die cm² können je Probe verschieden sein und bleiben weg
+  if(mit)return [paarText(r,mit),...teile.filter(t=>!/^\d+(?:[.,]\d+)?\s*cm²$/.test(t))].join(' · ');
   return [r.label,...teile].join(' · ');
 }

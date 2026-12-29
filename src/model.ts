@@ -16,7 +16,8 @@ export interface Scale {name:string;cats:Category[]}
 export const AUTO_PARAM='*';
 export interface ResultSettings {usage?:'residential'|'industrial';parameter:string;scales:Record<string,Scale>;vds?:Record<string,Scale>}
 /** typ: Probenart aus LabelKit (PAK, Chlorid, Asbest, Sonstige) – bleibt erhalten, wenn der Laborbericht die Probe ergänzt. */
-export interface LabSample extends LabData {label:string;typ?:string;shape?:Shape;surface?:Surface;raum?:string}
+/** paar (2.15.0): P-Nummer der Probe, mit der diese zusammen gesetzt wird (PAK + Chlorid an derselben Stelle, siehe paar.ts). */
+export interface LabSample extends LabData {label:string;typ?:string;shape?:Shape;surface?:Surface;raum?:string;paar?:string}
 /** Form der Probenahmestelle (Kreis ist Standard und wird nicht gespeichert); typ = Probenart aus LabelKit für die Legende. */
 export type Shape = 'circle' | 'square' | 'diamond';
 export const SHAPES:readonly Shape[]=['circle','square','diamond'];
@@ -27,7 +28,7 @@ export const SHAPE_NAMES:Record<Shape,string>={circle:'Kreis',square:'Quadrat',d
  *  der Ausgabe fehlt. Symbole stehen nie in einer Datei (JSON kennt sie nicht), Kopien mit {...m} behalten sie. */
 export const GRAU:unique symbol=Symbol('plankit-grau'),BLASS:unique symbol=Symbol('plankit-blass'),TERMIN:unique symbol=Symbol('plankit-termin');
 export const GRAU_FARBE='#9aa4ac';
-export interface Marker { /** Tag des früheren Termins (JJJJ-MM-TT) */[GRAU]?:string; [BLASS]?:true; id: string; kind: Kind; label: string; note: string; x: number; y: number; lx: number; ly: number; lab?:LabData; shape?:Shape; typ?:string; surface?:Surface; raum?:string; raumSkizze?:string; /** 2.13.0: Ortstermin (JJJJ-MM-TT) einer von Hand gesetzten Probe – nur ohne lab */datum?:string }
+export interface Marker { /** Tag des früheren Termins (JJJJ-MM-TT) */[GRAU]?:string; [BLASS]?:true; id: string; kind: Kind; label: string; note: string; x: number; y: number; lx: number; ly: number; lab?:LabData; shape?:Shape; typ?:string; surface?:Surface; raum?:string; raumSkizze?:string; /** 2.13.0: Ortstermin (JJJJ-MM-TT) einer von Hand gesetzten Probe – nur ohne lab */datum?:string; /** 2.15.0: Doppelschild – am Chlorid-Punkt die Kennung des PAK-Punkts an derselben Stelle (paar.ts) */paar?:string }
 export const MAX_RAUM=80;
 /** Datum am Punkt für den Ortstermin: Laborprobe aus lab, von Hand gesetzte Probe aus datum (2.13.0). */
 export function punktDatum(m:Marker){return m.lab?m.lab.datum:m.datum;}
@@ -126,7 +127,8 @@ export function bounds(p:Project) {
   return {x,y,width:right-x,height:bottom-y};
 }
 /** fill: Füllfarbe für die Ergebniskarte (sonst weiß). */
-export function markerSVG(p:Project,m:Marker,selected=false,minSize=0,fill?:string) {
+/** nurSchild/tippX: Teil eines Doppelschilds – ziehen bewegt das Schild, die Tippfläche reicht nicht über die Naht. */
+export function markerSVG(p:Project,m:Marker&{nurSchild?:true;tippX?:number},selected=false,minSize=0,fill?:string) {
   if(m[GRAU])fill=undefined;   // grau: ohne Ergebnisfarbe (T-Ansicht)
   const r=Math.max(markerSize(p),minSize),rx=r*Math.max(1,m.label.length*.34),color=m.kind==='sample'?m[GRAU]?GRAU_FARBE:'#17665e':FIRE_RED;
   const n=fill?parseInt(fill.slice(1),16):0,text=fill?((n>>16)*299+(n>>8&255)*587+(n&255)*114)/1000>150?'#1d2a33':'#ffffff':color;
@@ -136,7 +138,7 @@ export function markerSVG(p:Project,m:Marker,selected=false,minSize=0,fill?:stri
     :form==='square'?`<rect x="${m.lx-sq}" y="${m.ly-r*1.05}" width="${sq*2}" height="${r*2.1}" rx="${r*.12}"/>`
     :form==='diamond'?`<path d="M ${m.lx} ${m.ly-r*1.3} L ${m.lx+rx*1.2} ${m.ly} L ${m.lx} ${m.ly+r*1.3} L ${m.lx-rx*1.2} ${m.ly} Z"/>`
     :`<ellipse cx="${m.lx}" cy="${m.ly}" rx="${rx}" ry="${r}"/>`;
-  return `<g data-id="${m.id}"${m[BLASS]?' opacity=".35"':''}>${selected?`<ellipse cx="${m.lx}" cy="${m.ly}" rx="${rx+r*.6}" ry="${r*1.8}" fill="none" stroke="#e0ae42" stroke-width="${r*.2}" stroke-dasharray="${r*.3} ${r*.2}"/>`:''}${displaced?`<path d="M${m.x} ${m.y} L${m.lx} ${m.ly}" stroke="white" stroke-width="${r*.3}"/><path d="M${m.x} ${m.y} L${m.lx} ${m.ly}" stroke="${color}" stroke-width="${r*.12}"/><g data-drag="point"><circle cx="${m.x}" cy="${m.y}" r="${Math.max(r*.85,minSize*1.85)}" fill="transparent"/><circle cx="${m.x}" cy="${m.y}" r="${r*.24}" fill="${color}" stroke="white" stroke-width="${r*.1}"/><path d="M${m.x-r*.45} ${m.y}h${r*.9}M${m.x} ${m.y-r*.45}v${r*.9}" stroke="${color}" stroke-width="${r*.1}"/></g>`:''}<g data-drag="${displaced?'label':'point'}" fill="${fill||'white'}" stroke="${fill?'#1d2a33':color}" stroke-width="${r*.18}">${minSize?`<ellipse cx="${m.lx}" cy="${m.ly}" rx="${Math.max(rx,minSize*1.85)}" ry="${Math.max(r,minSize*1.85)}" fill="transparent" stroke="none"/>`:''}${shape}</g>${fire?'':`<text data-drag="${displaced?'label':'point'}" x="${m.lx}" y="${m.ly+r*.3}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="${r*.87}" fill="${text}">${escape(m.label)}</text>`}</g>`;
+  return `<g data-id="${m.id}"${m[BLASS]?' opacity=".35"':''}>${selected?`<ellipse cx="${m.lx}" cy="${m.ly}" rx="${rx+r*.6}" ry="${r*1.8}" fill="none" stroke="#e0ae42" stroke-width="${r*.2}" stroke-dasharray="${r*.3} ${r*.2}"/>`:''}${displaced?`<path d="M${m.x} ${m.y} L${m.lx} ${m.ly}" stroke="white" stroke-width="${r*.3}"/><path d="M${m.x} ${m.y} L${m.lx} ${m.ly}" stroke="${color}" stroke-width="${r*.12}"/><g data-drag="point"><circle cx="${m.x}" cy="${m.y}" r="${Math.max(r*.85,minSize*1.85)}" fill="transparent"/><circle cx="${m.x}" cy="${m.y}" r="${r*.24}" fill="${color}" stroke="white" stroke-width="${r*.1}"/><path d="M${m.x-r*.45} ${m.y}h${r*.9}M${m.x} ${m.y-r*.45}v${r*.9}" stroke="${color}" stroke-width="${r*.1}"/></g>`:''}<g data-drag="${displaced||m.nurSchild?'label':'point'}" fill="${fill||'white'}" stroke="${fill?'#1d2a33':color}" stroke-width="${r*.18}">${minSize?`<ellipse cx="${m.tippX??m.lx}" cy="${m.ly}" rx="${Math.max(rx,minSize*1.85)}" ry="${Math.max(r,minSize*1.85)}" fill="transparent" stroke="none"/>`:''}${shape}</g>${fire?'':`<text data-drag="${displaced||m.nurSchild?'label':'point'}" x="${m.lx}" y="${m.ly+r*.3}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="${r*.87}" fill="${text}">${escape(m.label)}</text>`}</g>`;
 }
 export class History {
   past:Project[]=[]; future:Project[]=[];
@@ -188,7 +190,7 @@ export function removeSheet(p:Project,index:number){
   const sheets=p.sheets;if(!sheets||sheets.length<2)throw Error('Der letzte Plan kann nicht gelöscht werden.');
   if(index===(p.active??0))switchSheet(p,index===0?1:index-1);
   const [gone]=sheets.splice(index,1);p.active=sheets.findIndex(s=>!s.plan);
-  const back=(gone.markers||[]).filter(m=>m.lab).map(m=>({label:m.label,...m.lab!}));
+  const back=(gone.markers||[]).filter(m=>m.lab).map(m=>{const q=m.paar?gone.markers!.find(x=>x.id===m.paar):undefined;return {label:m.label,...m.lab!,...(q?{paar:q.label}:{})};});
   if(back.length)p.pending=[...(p.pending||[]),...back].sort((a,b)=>probeSort(a.label,b.label));
   return gone;
 }
