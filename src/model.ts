@@ -161,7 +161,28 @@ export function sheetCount(p:Project){return p.sheets?.length||1;}
 /** Name des Plans; bei nur einem Plan ohne ausdrückliche Benennung leer. */
 export function floorName(p:Project,index=p.active??0){return p.sheets&&p.sheets.length>1?p.sheets[index]?.name||'':'';}
 export function suggestFloorName(n:number){return n===0?'EG':`${n}. OG`;}
-function ensureSheets(p:Project){if(!p.sheets){p.sheets=[{id:crypto.randomUUID(),name:suggestFloorName(0)}];p.active=0;}p.version=Math.max(p.version,5) as Project['version'];return p.sheets;}
+/** Geschoss aus dem Dateinamen des Plans („Grundriss 1. OG.pdf“ → „1. OG“). Leer, wenn keins oder mehrere verschiedene darin stehen – geraten wird nicht. */
+export function geschossAusDatei(datei:string):string{
+  const text=` ${String(datei||'').normalize('NFC').replace(/\bCo\.?\s*KG\b/gi,' ')} `,funde=new Set<string>();
+  // „12 OG“ mitten im Namen kann eine Hausnummer sein: Zahl nur mit Punkt, direkt am Wort, ganz vorn oder nach „Grundriss“
+  const re=/([^\p{L}\d.]|[^\d]\.)(?:(\d{1,2})(\s*\.[\s_]*|[\s_-]*))?(EG|KG|UG|OG|DG|Erdgeschoss|Kellergeschoss|Keller|Untergeschoss|Obergeschoss|Dachgeschoss)(?![\p{L}\d])/giu;
+  for(let m:RegExpExecArray|null;(m=re.exec(text));){
+    re.lastIndex=m.index+m[0].length;const wort=m[4].toLowerCase(),trenner=m[3]||'';if(m[4]==='eG')continue;   // Genossenschaft
+    const kurz=({erdgeschoss:'EG',kellergeschoss:'KG',keller:'Keller',untergeschoss:'UG',obergeschoss:'OG',dachgeschoss:'DG'} as Record<string,string>)[wort]||wort.toUpperCase();
+    if((kurz==='OG'||kurz==='UG')&&m[2]){if(!trenner.includes('.')&&trenner&&m.index>0&&!/Grundriss$/i.test(text.slice(0,m.index)))return '';funde.add(`${Number(m[2])}. ${kurz}`);}
+    else funde.add(kurz);
+  }
+  return funde.size===1?[...funde][0]:'';
+}
+/** Name des ersten Plans: aus dem Dateinamen, sonst „EG“. */
+export function firstFloorName(p:Project){return geschossAusDatei(p.plan.name)||suggestFloorName(0);}
+/** Name eines weiteren Plans: Geschoss aus dem Dateinamen, sonst das nächste in der Reihe; jeder Name nur einmal. */
+function neuerPlanName(sheets:Sheet[],plan:Plan){
+  const aus=geschossAusDatei(plan.name),da=(n:string)=>sheets.some(s=>s.name.toLocaleLowerCase()===n.toLocaleLowerCase());
+  if(aus&&aus!=='OG'){let name=aus;for(let i=2;da(name);i++)name=`${aus} (${i})`;return name;}
+  let name=suggestFloorName(sheets.length);for(let i=sheets.length+1;da(name);i++)name=`Plan ${i}`;return name;   // „OG“ ohne Zahl: wie bisher das nächste Obergeschoss
+}
+function ensureSheets(p:Project){if(!p.sheets){p.sheets=[{id:crypto.randomUUID(),name:firstFloorName(p)}];p.active=0;}p.version=Math.max(p.version,5) as Project['version'];return p.sheets;}
 /** Projektansicht eines einzelnen Plans (für Export und Vorschau). */
 export function sheetProject(p:Project,index:number):Project{
   if(!p.sheets||index===(p.active??0))return p;
@@ -174,9 +195,9 @@ export function switchSheet(p:Project,index:number){
   p.plan=target.plan!;p.markers=target.markers||[];if(target.areas)p.areas=target.areas;else if(p.nextArea!==undefined)p.areas=[];else delete p.areas;
   sheets[index]={id:target.id,name:target.name};p.active=index;
 }
-export function addSheet(p:Project,plan:Plan,name=suggestFloorName(sheetCount(p))){
+export function addSheet(p:Project,plan:Plan,name=''){
   const sheets=ensureSheets(p);if(sheets.length>=MAX_SHEETS)throw Error(`Höchstens ${MAX_SHEETS} Pläne pro Projekt.`);
-  sheets.push({id:crypto.randomUUID(),name:cleanSheetName(name)||suggestFloorName(sheets.length),plan,markers:[],...(p.nextArea!==undefined?{areas:[]}:{})});
+  sheets.push({id:crypto.randomUUID(),name:cleanSheetName(name)||neuerPlanName(sheets,plan),plan,markers:[],...(p.nextArea!==undefined?{areas:[]}:{})});
   switchSheet(p,sheets.length-1);
 }
 export function cleanSheetName(name:string){return name.replace(/\s+/g,' ').trim().slice(0,40);}

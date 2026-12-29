@@ -82,6 +82,12 @@ for(const engine of ['chromium','webkit']){
    await page.locator('#pdf-all:visible').click();await page.locator('#replace-yes').click();await page.locator('#import-status').waitFor({state:'hidden',timeout:60000});
    assert.equal(await tabs(page).count(),3);assert.equal(await activeName(page),'Seite 1');const saved=await savedProject(page);assert.deepEqual(saved.sheets.map(s=>s.name),['Seite 1','Seite 2','Seite 3']);assert.equal(saved.plan.pdf.page,1);assert.equal(saved.sheets[2].plan.pdf.page,3);
   });
+  await check(`${engine}: Geschoss aus dem Dateinamen, auch wenn das 1. OG zuerst geladen wird (ab 2.17.0)`,async()=>{
+   await page.locator('#file').setInputFiles(plan(800,560,'Grundriss 1. OG'));await page.locator('#replace-yes').click();await page.locator('#sheet-strip.single').waitFor({state:'attached'});
+   assert.equal(await activeName(page),'1. OG');assert.equal((await page.locator('#pk-plaene').textContent()).trim(),'1. OG');assert.equal((await savedProject(page)).sheets,undefined);
+   await pk.schritt(page,1);await page.locator('#sheet-file').setInputFiles(plan(600,600,'Grundriss EG'));await page.locator('#sheet-strip:not(.single)').waitFor({state:'attached'});
+   assert.deepEqual((await savedProject(page)).sheets.map(s=>s.name),['1. OG','EG']);
+  });
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 }

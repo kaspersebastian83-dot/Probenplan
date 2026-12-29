@@ -4,7 +4,7 @@
 // Zustand bleibt `mode` in main.ts – die Schritte sind nur Ansichten (body[data-pk-schritt]); nachRender() hält alles aktuell.
 import type {LabUI} from './labui';
 import type {Project} from './model';
-import {allMarkers,sheetCount} from './model';
+import {allMarkers,firstFloorName,sheetCount} from './model';
 import {naechste,weiterOn,setWeiter,jetztText} from './weiter';
 import {offenerPartner} from './paar';
 import {ANNEX_DIR} from './annex-run';
@@ -340,7 +340,7 @@ export class Oberflaeche{
  private chipsSig='';
  private chipsZeigen(p:Project|null){
   const box=$('pk-plaene');if(!p){box.hidden=true;this.chipsSig='';return;}box.hidden=false;
-  const names=(p.sheets||[{id:'',name:p.plan.name?'EG':'EG'}]).map(s=>s.name),active=p.active??0,count=names.length,sig=JSON.stringify([names,active,this.hooks.cropping()]);
+  const names=(p.sheets||[{id:'',name:firstFloorName(p)}]).map(s=>s.name),active=p.active??0,count=names.length,sig=JSON.stringify([names,active,this.hooks.cropping()]);
   if(sig===this.chipsSig)return;this.chipsSig=sig;box.replaceChildren();
   if(count<2){box.append(h('span',{class:'pk-chip einzel',title:'Ein Plan im Projekt – weitere in Schritt ① „Plan laden“'},names[0]||'Plan'));return;}
   if(count>=5){const sel=h('select',{id:'pk-plan-wahl','aria-label':'Plan wählen'});names.forEach((n,i)=>sel.append(new Option(`${n} (${i+1} von ${count})`,String(i),false,i===active)));sel.onchange=()=>{this.hooks.showSheet(Number(sel.value));};box.append(sel);return;}
