@@ -102,7 +102,7 @@ export class Oberflaeche{
   // ① Plan laden: Planliste (Vorschaubilder), weitere Pläne, Plan vorbereiten, Maßstab & Norden, „Diesen Plan ersetzen …“
   const planKarte=h('section',{id:'pk-plankarte',class:'pk-karte'});s1.append(planKarte);   // erst einhängen, dann umsetzen (getElementById findet nur Eingehängtes)
   const planInfo=h('div',{class:'pk-planinfo'});moveTo(planInfo,'canvas-name','file-type','plan-name','source-info');
-  planKarte.append(h('h2',{},'Pläne im Projekt'),h('p',{id:'pk-kein-plan',class:'tiny'},'Noch kein Plan. Grundriss auswählen oder ohne Plan eine Skizze zeichnen – beides auf der Karte links.'),planInfo);moveTo(planKarte,'sheet-strip');
+  planKarte.append(h('h2',{},'Pläne im Projekt'),h('p',{id:'pk-kein-plan',class:'tiny'},'Noch kein Plan. Grundriss auswählen oder ohne Plan eine Skizze zeichnen – beides auf der Karte links.'),planInfo,h('p',{id:'pk-sortieren',class:'tiny'},'Zum Sortieren ziehen. So stehen die Pläne auch im PDF und in der Anlage.'));moveTo(planKarte,'sheet-strip');
   $('sheet-add').textContent='＋ Weiteren Plan (Geschoss) …';$('sheet-sketch').textContent='＋ Skizze als weiteren Plan';
   const vorbereiten=h('section',{id:'pk-vorbereiten',class:'pk-karte'});s1.append(vorbereiten);vorbereiten.append(h('h2',{},'Plan vorbereiten'));moveTo(vorbereiten,'preparation');
   for(const [id,t] of [['rotate-left','↶ Links drehen'],['rotate-right','↷ Rechts drehen'],['crop-start','Zuschneiden'],['align-start','Ausrichten'],['warp-start','Entzerren'],['sketch-edit','Skizze bearbeiten'],['sketch-tb','Skizze zeichnen']] as const){const b=document.getElementById(id);if(b){b.textContent=t;b.classList.remove('mode','rail-action');}}
@@ -374,9 +374,9 @@ export class Oberflaeche{
   const s=this.schritt;
   const z=this.hooks.zeichnen?.()||'';
   titel.textContent=z==='skizze'?'Skizze zeichnen':z==='nachzeichnung'?'Plan nachzeichnen':s==='1'?'Plan laden':s==='2'?'Proben':s==='3'?'Plan ausgeben':'Schadensflächen';
-  $('pk-kein-plan').hidden=!!p;document.querySelector<HTMLElement>('.pk-planinfo')!.hidden=!p;document.querySelector<HTMLElement>('.pk-ersetzen')!.hidden=!p;
+  $('pk-kein-plan').hidden=!!p;$('pk-sortieren').hidden=!p||sheetCount(p)<2;document.querySelector<HTMLElement>('.pk-planinfo')!.hidden=!p;document.querySelector<HTMLElement>('.pk-ersetzen')!.hidden=!p;
   $('pk-ordner-start').hidden=!this.hooks.folderSupported()||!!this.hooks.folder();$<HTMLButtonElement>('save-project').hidden=!p;
-  zahl.textContent=z?'':s==='2'&&p&&(gesetzt||offen)?`${gesetzt} gesetzt · ${offen} offen`:s==='1'&&p?`${sheetCount(p)} Plan${sheetCount(p)===1?'':'e'}`:'';
+  zahl.textContent=z?'':s==='2'&&p&&(gesetzt||offen)?`${gesetzt} gesetzt · ${offen} offen`:s==='1'&&p?`${sheetCount(p)} ${sheetCount(p)===1?'Plan':'Pläne'}`:'';
   lasche.textContent=(z==='skizze'?'Skizze':z==='nachzeichnung'?'Nachzeichnung':s==='2'?`Proben${offen?` ${offen}`:''}`:s==='1'?'Pläne':s==='3'?'Ausgabe':'Flächen')+' ‹';
   lasche.title='Spalte rechts einblenden (L)';
   // ②: Probenliste-Kopf, Leer-Zustand, gewählter Punkt

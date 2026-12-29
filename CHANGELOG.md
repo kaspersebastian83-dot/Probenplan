@@ -1,5 +1,17 @@
 # Änderungen
 
+## 2.16.0 – 29. Dezember 2026 · Pläne durch Ziehen sortieren
+
+Anlass (Dr. S, 29.12.2026): „Kann ich die Pläne in der Reihenfolge sortieren?“ Das ging nur über „⋯“ mit „← Nach links“/„Nach rechts →“, obwohl die Liste untereinander steht. Entwurf vorab freigegeben.
+
+- **Ziehen in der Planliste** (Schritt ①): mit der Maus an der ganzen Karte, mit Finger oder Stift am Griff (sechs Punkte links), mit den Pfeiltasten auf dem Griff. Esc bricht ab, Strg+Z nimmt zurück. Der gewählte Plan bleibt gewählt. Die Reihenfolge gilt für die Plan-Chips, das PDF und die Anlage; eine Änderung zählt als Änderung seit der letzten Ausgabe.
+- **Der Plan gleitet an seinen Platz** (260 ms), statt zu springen – beim Loslassen, bei „Nach oben/unten“, den Pfeiltasten und Rückgängig. Aus, wenn im System „Bewegung reduzieren“ eingestellt ist.
+- **„↑ Nach oben“ / „↓ Nach unten“** unter „⋯“ statt „Nach links“/„Nach rechts“.
+- **Lange Plannamen** brechen in der Liste um, statt abgeschnitten zu werden; der waagerechte Rollbalken entfällt.
+- Kopfzeile: „2 Pläne“ statt „2 Plane“.
+- Ohne zusätzliche Bibliothek. Projektdatei unverändert.
+- Tests: `tests/plaene-sortieren.mjs`.
+
 ## 2.15.1 – 29. Dezember 2026 · Durchsicht: Word-Anlage, Legende, Raumbuch
 
 Anlass: Durchsicht der ganzen App mit einem erfundenen Projekt (Dr. S, 29.12.2026).
