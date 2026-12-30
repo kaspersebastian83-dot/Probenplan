@@ -37,6 +37,10 @@ const fs=(page,action,...args)=>page.evaluate(async([action,args])=>{
 const browser=await chromium.launch();
 try{
  const context=await browser.newContext({viewport:{width:1366,height:768},acceptDownloads:true}),page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // Playwright-Uhr VOR dem Laden einsetzen (Zeit läuft normal weiter): Kommt sie erst mit setFixedTime unten, kann die App ihre schon laufenden Zeitgeber
+ // nicht mehr abbrechen (clearTimeout kennt nur die eigenen). Das Ausblenden von „Plan geladen …“ (4,5 s) traf dann manchmal die frische Meldung
+ // „Anlage gespeichert“, und der Test wartete 90 s vergeblich (nächtliche Läufe 05.12. und 30.12.2026).
+ await page.clock.install();
  await page.goto(base);await fs(page,'setup',NAME,svg,labXML(rows),labErgebnisse(rows));
  await page.evaluate(([k])=>{localStorage.setItem('bu-scales',JSON.stringify({[k]:{name:'PAK Wischproben',cats:[{name:'gering',from:0},{name:'mittel',from:5},{name:'hoch',from:50}]}}));localStorage.setItem('plankit-kuerzel','Ben');},[`${PARAM}|${UNIT}`]);
  await page.goto(`${base}/?projekt=${encodeURIComponent(NAME)}`);await page.locator('#project-badge:not([hidden])').waitFor({state:'attached'});
