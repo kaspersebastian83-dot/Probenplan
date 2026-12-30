@@ -85,6 +85,17 @@ try{
  const collision=session({Date:FixedDate,crypto:{subtle:crypto.subtle,randomUUID:()=> '00000000-0000-4000-8000-000000000000'}}).m;
  const copy=await collision.writeProjectCopy(folder,'Kopie','first');await assert.rejects(collision.writeProjectCopy(folder,'Kopie','second'),/bereits belegt/);assert.equal(await readFile(join(plaene.path,copy),'utf8'),'first');
  console.log('OK F2 Node: independent A/B final checks, A success then B success; both complete versions survive cleanup, identical retry, pruning to the newest 5 and UUID collision');
+ // 2.18.1: Rückgängig speichert einen früheren Inhalt noch einmal und nimmt dafür den vorhandenen Speicherkandidaten. Danach darf beim Öffnen
+ // keine Rückfrage kommen – eine wirklich verlorene Fassung (nie Projektdatei geworden) muss aber angeboten bleiben.
+ {const n2='26.0102 F2 Muster',dir2=new Dir(join(tmp,n2));await mkdir(dir2.path);const plaene2=await dir2.getDirectoryHandle('Pläne',{create:true}),f2={dir:dir2,name:n2,nr:'26.0102',ort:'F2 Muster',plaene:plaene2},m=session().m;
+  const angebot=async()=>{const all=await Promise.all((await readdir(plaene2.path)).map(async n=>({name:n,kind:m.copyInfo(n2,n).kind,revision:await m.fileRevision(new File([await readFile(join(plaene2.path,n))],n)),lastModified:(await stat(join(plaene2.path,n))).mtimeMs})));
+   return [...m.copiesToOffer(all.filter(c=>c.name!==m.projectFileName(f2)),all.find(c=>c.name===m.projectFileName(f2)))].map(c=>c.name);};
+  let rev=null;const sichern=async t=>{rev=(await m.saveFolderProject(f2,t,rev)).revision;await new Promise(r=>setTimeout(r,4));};
+  for(const t of [...'abcde','d','e','d','e','d','e','d','e']){await sichern(t);assert.deepEqual(await angebot(),[],`nach „${t}“ keine Rückfrage`);}
+  const verloren=await m.writeProjectCopy(f2,'Speicherkandidat','verloren');await new Promise(r=>setTimeout(r,4));
+  for(const t of 'dedede'){await sichern(t);assert.deepEqual(await angebot(),[verloren],'verlorene Fassung bleibt angeboten');}
+  const rest=await readdir(plaene2.path);assert.equal(rest.filter(n=>n.includes('(vorher ')).length,5);assert.ok(rest.filter(n=>n.includes('(Speicherkandidat ')).length<=5);
+  console.log('OK F2 Node: Rückgängig und mehrmals speichern – keine grundlose Rückfrage, verlorene Fassung wird weiter angeboten');}
  // Carry exactly the verified race results into fresh UI sessions; no synthesized replacement for A/B.
  files=Object.fromEntries(await Promise.all((await readdir(plaene.path)).map(async n=>[n,await readFile(join(plaene.path,n),'utf8')])));
  delete files[copy]; // the intentionally non-project collision fixture is covered above

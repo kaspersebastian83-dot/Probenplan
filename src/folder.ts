@@ -200,8 +200,21 @@ export async function saveFolderProject(f:ProjectFolder,text:string,expected:str
  });
 }
 
+/** Speicherkandidaten entfernen, deren Inhalt nur noch in den wegfallenden „(vorher …)“-Kopien steckt. Erst Größen vergleichen: Ohne Treffer
+ * (der Normalfall) wird keine Datei gelesen. */
+async function kandidatenMitnehmen(f:ProjectFolder,weg:File[],bleiben:string[]){
+ if(!weg.length)return;
+ const groessen=new Set(weg.map(x=>x.size)),kandidaten:File[]=[];
+ for await(const h of planOrdner(f).values())if(h.kind==='file'&&copyInfo(f.name,h.name).kind==='Speicherkandidat'){const file=await (h as FileSystemFileHandle).getFile();if(groessen.has(file.size))kandidaten.push(file);}
+ if(!kandidaten.length)return;
+ const alt=new Set(await Promise.all(weg.map(x=>fileRevision(x)))),halten=new Set(await Promise.all([projectFileName(f),...bleiben].map(async n=>fileRevision(await fileInfo(planOrdner(f),n)))));
+ for(const k of kandidaten){const r=await fileRevision(k);if(alt.has(r)&&!halten.has(r))await planOrdner(f).removeEntry(k.name).catch(()=>{});}
+}
+
 /** Keep the "Pläne" folder tidy: of the automatic copies ("(vorher …)" and "(Speicherkandidat …)") only the
- * newest KEEP_RECENT of each kind stay. "(Kopie vor dem Ersetzen …)" (before a plan is replaced), recovery files, manual copies and names without a readable time stay untouched. */
+ * newest KEEP_RECENT of each kind stay. "(Kopie vor dem Ersetzen …)" (before a plan is replaced), recovery files, manual copies and names without a readable time stay untouched.
+ * 2.18.1: Mit einer „(vorher …)“-Kopie geht auch ihr Speicherkandidat (gleicher Inhalt). Nach Rückgängig überlebte er sonst allein und galt
+ * beim Öffnen als nie gespeicherte Fassung. Kandidaten ohne solche Kopie bleiben: Ihr Inhalt war vielleicht nie Projektdatei. */
 export const KEEP_RECENT=5;
 export async function pruneBackups(f:ProjectFolder){
  try{
@@ -211,7 +224,9 @@ export async function pruneBackups(f:ProjectFolder){
    // Nach Zeitpunkt sortieren (alte UTC- und neue Ortszeit-Namen gemischt)
    const time=new Map(names.map(n=>[n,stampTime(n.slice(prefix.length))]));
    const dated=names.filter(n=>time.get(n)!=null).sort((a,b)=>time.get(b)!-time.get(a)!||b.localeCompare(a));
-   for(const n of dated.slice(KEEP_RECENT))await planOrdner(f).removeEntry(n).catch(()=>{});
+   const weg=dated.slice(KEEP_RECENT),inhalt=kind==='vorher'?await Promise.all(weg.map(n=>fileInfo(planOrdner(f),n))):[];
+   if(kind==='vorher')await kandidatenMitnehmen(f,inhalt.filter(x=>!!x),dated.slice(0,KEEP_RECENT)).catch(()=>{});
+   for(const n of weg)await planOrdner(f).removeEntry(n).catch(()=>{});
   }
  }catch{/* pruning is best effort */}
 }
