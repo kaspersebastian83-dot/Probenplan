@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.18.1 – 30. Dezember 2026 · Keine grundlose Rückfrage nach „Rückgängig“
+
+Anlass (beim Testen von 2.18.0 gefunden, von Dr. S am 30.12.2026 freigegeben): Nach „Rückgängig“ und mehreren automatischen Speicherungen fragte PlanKit beim nächsten Öffnen „Gespeicherte Fassungen prüfen“, obwohl nichts fehlte.
+
+- **Ursache**: Vor jedem Speichern legt PlanKit eine Sicherung ab und behält je Art nur die fünf neuesten. „Rückgängig“ speichert einen früheren Inhalt noch einmal; dadurch blieb eine der Sicherungen ohne ihr Gegenstück übrig und sah aus wie eine nie gespeicherte Fassung.
+- **Jetzt** werden beide zusammen aufgeräumt. Eine Fassung, die wirklich nie in der Projektdatei stand (abgebrochenes Speichern, zwei PCs gleichzeitig), wird weiter angeboten.
+- Liegt so eine übrig gebliebene Sicherung schon im Ordner, kann die Rückfrage dort noch kommen, bis neuere Sicherungen sie verdrängt haben. „Datei verwenden“ ist dann richtig.
+- Projektdatei unverändert. Tests: `tests/folder-concurrency.mjs`.
+
 ## 2.18.0 – 29. Dezember 2026 · Zurückgenommene Laborwerte entfernen
 
 Anlass (Dr. S, 29.12.2026): Seit ResultKit 2.10.0 lassen sich übernommene Werte zurücknehmen. Im Plan blieben sie stehen, und der Hinweis sagte fälschlich, der Prüfbericht sei „ersetzt“ und über „Proben übernehmen …“ zu aktualisieren. Dort gab es aber nichts zu übernehmen.
