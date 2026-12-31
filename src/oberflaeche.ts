@@ -141,7 +141,7 @@ export class Oberflaeche{
   const save=$('save-project');save.className='sp-knopf pk-klein';
   const neben=h('button',{type:'button',id:'pk-neben',class:'sp-knopf',hidden:''});const haupt=h('button',{type:'button',id:'pk-haupt',class:'sp-haupt'});
   neben.onclick=()=>this.neben();haupt.onclick=e=>{if(this.zweiterKlick(e))return;this.haupt();};
-  for(const art of ['pointerdown','keydown','change'])document.addEventListener(art,e=>{if(!(e.target instanceof Node&&haupt.contains(e.target)))this.letzterKlick=-1e9;},true);   // dazwischen etwas anderes bedient: kein Doppelklick mehr
+  for(const art of ['pointerdown','keydown','change'])document.addEventListener(art,e=>{if(!this.vorwahl&&!(e.target instanceof Node&&haupt.contains(e.target)))this.letzterKlick=-1e9;},true);   // dazwischen etwas anderes bedient (nicht: Format-Vorwahl beim Öffnen von ③): kein Doppelklick mehr
   fuss.append(neben,haupt);
   new MutationObserver(()=>this.standZeigen()).observe($('saved'),{childList:true,characterData:true,subtree:true});
   new MutationObserver(()=>this.fussZeigen()).observe($('export'),{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['disabled']});

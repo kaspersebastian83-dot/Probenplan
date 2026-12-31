@@ -17,7 +17,8 @@ const einlesen=async(page,proben)=>{
 };
 async function start(browser,proben,viewport={width:1366,height:768}){
  const context=await browser.newContext({viewport,locale:'de-DE',acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.goto(`${base}/?weiter-default`);await page.locator('#file').setInputFiles({name:'eg.svg',mimeType:'image/svg+xml',buffer:Buffer.from(SVG)});await page.locator('#welcome').waitFor({state:'hidden'});await pk.spalte(page);
+ await page.goto(`${base}/?weiter-default&format-default`);   // echte Vorwahl: sie meldet beim Öffnen von ③ eine Änderung am Format, das darf den Doppelklick-Schutz nicht aufheben
+await page.locator('#file').setInputFiles({name:'eg.svg',mimeType:'image/svg+xml',buffer:Buffer.from(SVG)});await page.locator('#welcome').waitFor({state:'hidden'});await pk.spalte(page);
  if(proben){await einlesen(page,proben);await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});}
  return {context,page,errors};
 }
@@ -85,7 +86,7 @@ for(const engine of (process.env.ENGINES||'chromium,webkit').split(',')){
   async()=>{const {context,page,errors}=await start(browser,DREI);const downloads=[];page.on('download',d=>downloads.push(d.suggestedFilename()));
    for(const ms of [120,350,650])await check(`${engine}: Doppelklick unten rechts (${ms} ms) geht nur einen Schritt weiter und speichert nichts`,async()=>{
     await pk.schritt(page,1);await page.waitForTimeout(2100);await doppelt(page,'#pk-haupt',ms);assert.equal(await pk.aktuell(page),'2');
-    await page.waitForTimeout(2100);await doppelt(page,'#pk-haupt',ms);assert.equal(await pk.aktuell(page),'3');await page.waitForTimeout(700);assert.deepEqual(downloads,[]);assert.equal(await page.locator('#pk-offen-warnung').isVisible(),true);
+    await page.waitForTimeout(2100);await doppelt(page,'#pk-haupt',ms);assert.equal(await pk.aktuell(page),'3');await page.waitForTimeout(1500);assert.deepEqual(downloads,[]);assert.equal(await page.locator('#pk-offen-warnung').isVisible(),true);
    });
    await check(`${engine}: ein neuer Klick danach speichert; die Tastatur ist nicht gebremst`,async()=>{
     await page.waitForTimeout(400);const d=page.waitForEvent('download');await page.locator('#pk-haupt').click();assert.match((await d).suggestedFilename(),/\.(pdf|png)$/);
