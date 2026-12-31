@@ -173,7 +173,16 @@ export class Probenliste{
       for(const r of g.zeilen)nodes.push(...this.row(r,sel,selId,active));
     }
     if(!nodes.length)nodes.push(el('p',q?'Keine Treffer.':z.gesamt+z.weitere===0?'Noch keine Proben.':filter==='offen'?(z.offen?'':'Alle Laborproben platziert.'):'Keine Einträge.','muted empty-list'));
-    this.body.replaceChildren(...nodes);
+    this.body.replaceChildren(...nodes);this.menuLegen();
+  }
+  /** Menü „⋯“ einer unteren Zeile (2.19.0): Reicht der Platz bis zur Fußleiste nicht, klappt es nach oben auf; reicht er auch dort nicht, wird es ins Bild gerollt. */
+  private menuLegen(){
+    const m=this.body.querySelector<HTMLElement>('.pl-menu'),zeile=m?.previousElementSibling as HTMLElement|null;if(!m||!zeile)return;
+    let roller:HTMLElement|null=this.body;while(roller&&!(/auto|scroll/.test(getComputedStyle(roller).overflowY)&&roller.scrollHeight>roller.clientHeight))roller=roller.parentElement;
+    const r=roller&&roller!==document.body&&roller!==document.documentElement?roller.getBoundingClientRect():null,z=zeile.getBoundingClientRect(),menu=m.getBoundingClientRect(),fuss=document.getElementById('pk-fuss')?.getBoundingClientRect();
+    const oben=Math.max(0,r?.top??0),unten=Math.min(innerHeight,r?.bottom??innerHeight,fuss&&fuss.height&&fuss.top>z.top?fuss.top:innerHeight);
+    if(!menu.height||menu.bottom<=unten)return;
+    if(z.top-menu.height-4>=oben){m.classList.add('oben');m.style.top=`${zeile.offsetTop-m.offsetHeight-4}px`;}else m.scrollIntoView({block:'nearest'});
   }
   private row(r:Zeile,sel:string|null,selId:string|null,active:number):HTMLElement[]{
     const key=r.id||r.label,item=el('div','','pl-item');item.dataset.label=r.label;
@@ -183,11 +192,11 @@ export class Probenliste{
     b.setAttribute('aria-pressed',String(selected));
     b.title=r.art==='offen'?`${r.label}${r.paar?` zusammen mit ${r.paar}`:''} im Plan platzieren (antippen, dann in den Plan tippen – oder auf den Plan ziehen)`:`${r.label} im Plan auswählen`;
     const badge=el('span',r.fire?'':r.label,`pl-badge ${r.fire?'fire':r.shape}${r.art==='offen'?' open':''}`);if(r.fire)badge.setAttribute('aria-label',r.label);
-    const text=el('span','','pl-text');text.append(r.fire?el('b',`${r.label} `):'',el('span',r.titel,'pl-titel'));
-    b.append(badge,text);
-    if(r.probenart||r.wert)b.append(el('small',r.wert||`${r.probenart}${r.paar?` mit ${r.paar}`:''}`,'pl-art'));
+    const text=el('span','','pl-text');text.append(r.fire?el('b',`${r.label} `):'',el('span',r.titel.replace(/ · /g,'\u00a0· ').replace(/(\d) (cm²)/g,'$1\u00a0$2'),'pl-titel'));   // Umbruch nie vor „·“ und nie zwischen Zahl und cm²
+    const inhalt=el('span','','pl-inhalt');inhalt.append(text);b.append(badge,inhalt);   // Probenart/Wert rechts daneben, bei wenig Platz darunter
+    if(r.probenart||r.wert)inhalt.append(el('small',r.wert||`${r.probenart}${r.paar?` mit ${r.paar}`:''}`,'pl-art'));
     const termin=r.fire?null:this.hooks.termin?.(r.label,r.datum,!!r.vonHand);
-    if(termin){const t=el('small',termin.text,`pl-termin${termin.ohne?' ohne':''}`);t.title=termin.title;b.append(t);}
+    if(termin){const t=el('small',termin.text,`pl-termin${termin.ohne?' ohne':''}`);t.title=termin.title;inhalt.append(t);}
     const more=btn('⋯','pl-more');more.dataset.more=key;more.title=`Weitere Aktionen zu ${r.label}`;more.setAttribute('aria-label',`Weitere Aktionen zu ${r.label}`);more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-expanded',String(this.menu===key));
     more.addEventListener('pointerdown',e=>e.stopPropagation());
     item.append(b,more);const out=[item];
@@ -196,8 +205,8 @@ export class Probenliste{
       const add=(act:string,text:string,title='')=>{const x=btn(text,'');x.dataset.act=act;x.dataset.label=r.label;x.dataset.id=r.id;x.dataset.sheet=String(r.sheet);x.setAttribute('role','menuitem');if(title)x.title=title;m.append(x);};
       if(r.art==='offen')add('remove','Aus der Liste entfernen',`${r.label} aus der Liste der offenen Proben entfernen (rückgängig mit Strg+Z)`);
       else{add('show','Im Plan zeigen');
-        if(r.art==='platziert'&&r.sheet===active){add('replace','Neu platzieren','Punkt entfernen und die Probe gleich neu setzen');add('back','Zurück zu offen','Punkt entfernen, die Probe bleibt in der offenen Liste (Notiz am Punkt geht verloren)');}
-        if(r.sheet===active)add('del',r.art==='platziert'?'Punkt löschen':'Löschen','Punkt aus dem Plan entfernen (rückgängig mit Strg+Z)');}
+        if(r.art==='platziert'&&r.sheet===active){add('replace','Neu platzieren','Punkt entfernen und die Probe gleich neu setzen');add('back','Zurück zu offen','Punkt entfernen, die Probe steht wieder in der offenen Liste (Notiz am Punkt geht verloren)');}
+        else if(r.sheet===active)add('del','Löschen','Punkt aus dem Plan entfernen (rückgängig mit Strg+Z)');}   // 2.19.0: kein „Punkt löschen“ mehr bei Laborproben – es wäre dasselbe wie „Zurück zu offen“
       out.push(m);
     }
     return out;

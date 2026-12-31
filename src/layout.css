@@ -100,6 +100,12 @@ body{height:100dvh;overflow:hidden;display:flex;flex-direction:column}
 #sheet-dialog .dialog-actions button{white-space:nowrap}
 /* Meldungen über der Planleiste, damit „＋ Plan“ frei bleibt */
 #toast{bottom:76px;pointer-events:none}   /* reiner Hinweis: darf nie Ecken, Marker oder Knöpfe darunter verdecken */
+#toast.mit-knopf:not([hidden]){display:flex;align-items:center;gap:14px;padding:9px 10px 9px 18px}
+#toast-undo{flex:none;min-height:34px;margin:0;padding:0 14px;border:1px solid rgba(255,255,255,.55);border-radius:6px;background:transparent;color:#fff;font-size:13px;font-weight:600;pointer-events:auto}
+#toast-undo:hover,#toast-undo:focus-visible{background:rgba(255,255,255,.16)}
+/* 2.19.0: Referenzwert nur durch Tippen ändern – ohne die kleinen Pfeile im Feld */
+[data-cat-from]{appearance:textfield;-moz-appearance:textfield}
+[data-cat-from]::-webkit-inner-spin-button,[data-cat-from]::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
 
 /* Ergebniskarte */
 #results-toggle::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;vertical-align:-1px;background:conic-gradient(#4caf50 0 33%,#f2c94c 0 66%,#e0453a 0);box-shadow:0 0 0 1px #fff}
@@ -405,12 +411,15 @@ label.pflicht-offen>input,label.pflicht-offen>select{border-color:#d9a400!import
 .pl-badge.diamond.open::before{border-style:dashed}
 .pl-badge.fire{border:none;font-size:0;color:transparent}
 .pl-badge.fire::before{content:'★';font-size:18px;line-height:1.1;color:#d42a1f}
-.pl-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-art{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--kit-muted)}
+.pl-inhalt{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding:3px 0}
+.pl-text{flex:1 1 130px;min-width:0;line-height:1.3;overflow-wrap:break-word}   /* 2.19.0: ganze Beschreibung, sonst sehen ähnliche Proben gleich aus */
+.pl-body{position:relative}
+.pl-art{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--kit-muted)}
 .pl-more,.pl-more-top{flex:none;width:28px;min-height:28px;margin:0;padding:0;border:0;background:none;font-size:16px;line-height:1;opacity:.6}
 .pl-more:hover,.pl-more:focus-visible,.pl-more[aria-expanded=true],.pl-more-top:hover,.pl-more-top[aria-expanded=true]{opacity:1;background:var(--kit-panel2)}
 .pl-menu{display:flex;flex-direction:column;margin:0 0 4px 38px;border:1px solid var(--kit-line2);border-radius:7px;background:#fff;box-shadow:0 2px 8px rgba(40,72,116,.15);overflow:hidden}
 .pl-menu[hidden]{display:none}
+.pl-menu.oben{position:absolute;left:38px;right:0;z-index:2;margin:0;box-shadow:0 2px 12px rgba(40,72,116,.3)}
 .pl-menu-top{margin:2px 0 8px}
 .pl-menu button{width:100%;margin:0;padding:7px 10px;border:0;border-radius:0;font-size:12px;text-align:left}
 .pl-menu button[hidden]{display:none}
@@ -451,7 +460,7 @@ label.pflicht-offen>input,label.pflicht-offen>select{border-color:#d9a400!import
 #trace-actions #trace-join[aria-pressed=true]{background:var(--kit-accent);color:#fff;border-color:var(--kit-accent)}
 
 /* 2.7.0: Ortstermin je Zeile (nur bei mehreren Ortsterminen) */
-.pl-termin{flex:none;margin-left:6px;font-size:11px;color:var(--kit-muted);white-space:nowrap}
+.pl-termin{flex:none;font-size:11px;color:var(--kit-muted);white-space:nowrap}
 .pl-termin.ohne{color:#6b5400;background:#fff3c4;border-radius:4px;padding:0 4px;font-weight:600}
 /* Objekte (ab 2.10.0): „Objekt gewählt“ als eine Zeile in der Leiste – wie die übrigen Felder */
 #sketch-actions .obj-titel,#trace-actions .obj-titel{font-size:12px;font-weight:700;color:var(--kit-ink,#1f2a33)}

@@ -140,7 +140,8 @@ export class Oberflaeche{
   document.body.append(fuss);const stand=h('div',{class:'pk-stand'});fuss.append(mehr,stand);stand.append(h('span',{id:'pk-stand-text',class:'pk-stand-text'}));moveTo(stand,'saved','save-project');
   const save=$('save-project');save.className='sp-knopf pk-klein';
   const neben=h('button',{type:'button',id:'pk-neben',class:'sp-knopf',hidden:''});const haupt=h('button',{type:'button',id:'pk-haupt',class:'sp-haupt'});
-  neben.onclick=()=>this.neben();haupt.onclick=()=>this.haupt();
+  neben.onclick=()=>this.neben();haupt.onclick=e=>{if(this.zweiterKlick(e))return;this.haupt();};
+  for(const art of ['pointerdown','keydown','change'])document.addEventListener(art,e=>{if(!(e.target instanceof Node&&haupt.contains(e.target)))this.letzterKlick=-1e9;},true);   // dazwischen etwas anderes bedient: kein Doppelklick mehr
   fuss.append(neben,haupt);
   new MutationObserver(()=>this.standZeigen()).observe($('saved'),{childList:true,characterData:true,subtree:true});
   new MutationObserver(()=>this.fussZeigen()).observe($('export'),{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['disabled']});
@@ -244,6 +245,14 @@ export class Oberflaeche{
  // ---- Hauptaktion / Nebenaktion ----
  private ausgabeText(){const f=(document.getElementById('format') as HTMLSelectElement).value;return f==='anlage'?'Anlage Probenahme speichern →':f.startsWith('pdf')?'PDF speichern →':'Bild speichern →';}
  private kopfbandWeiter(){return document.querySelector<HTMLAnchorElement>('#mosaikLeiste a.ml-weiter');}
+ /** 2.19.0: Der Knopf unten rechts bleibt am Platz und heißt nach jedem Klick anders – der zweite Klick eines Doppelklicks speicherte sonst
+  *  gleich die Anlage oder übersprang einen Schritt. Er zählt nicht (0,8 s, bei einer Klickfolge bis 2 s, ohne andere Eingabe dazwischen). Tastatur (detail 0) bleibt frei. */
+ private letzterKlick=-1e9;
+ private zweiterKlick(e:MouseEvent){
+  if(!e.detail||$('pk-haupt').dataset.aktion==='laden')return false;
+  const seit=e.timeStamp-this.letzterKlick;if(seit<800||(e.detail>1&&seit<2000))return true;
+  this.letzterKlick=e.timeStamp;return false;
+ }
  private haupt(){
   const p=this.hooks.project(),b=$<HTMLButtonElement>('pk-haupt');if(b.disabled)return;
   switch(b.dataset.aktion){

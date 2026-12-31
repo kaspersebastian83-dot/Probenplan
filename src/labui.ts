@@ -12,10 +12,12 @@ import {gesetzterPartner,offenerPartner,paarText,verbinden} from './paar';
 import {Probenliste,markerZuProbe,zurueckZuOffen} from './probenliste';
 import {listeOn} from './panel-tabs';
 import type {Storno} from './storno';
-interface Hooks {project:()=>Project|null;labelkitProject:()=>string|null;/** Im Projektordner: Laborberichte kommen aus ResultKit */resultkit?:()=>string|null;blocked:()=>boolean;busy:(value:boolean)=>void;mutate:(fn:(p:Project)=>void)=>void;point:(e:{clientX:number;clientY:number})=>Point;mode:(mode:string)=>void;error:(e:unknown)=>void;selected:(id:string|null)=>void;/** Neue Probenliste: Punkt wählen / im Plan zeigen / hervorheben / löschen, Plan- und Punktauswahl, Wertetext */pick?:(id:string,sheet:number)=>void;show?:(id:string,sheet:number)=>void;hover?:(id:string|null)=>void;del?:(id:string)=>void;selectedMarker?:()=>string|null;activeSheet?:()=>number;wert?:(m:Marker)=>string;/** LabelKit-Import übernommen: stornierte Proben dieser Datei (Hinweis bei schon gesetzten Punkten) */storno?:(liste:Storno[])=>void;/** Ortstermin je Zeile der Probenliste (2.7.0) */termin?:(label:string,datum:string|undefined,vonHand:boolean)=>{text:string;ohne:boolean;title:string}|null;/** 2.8.0: Meldung nach dem Einfärben gesetzter Punkte */meldung?:(text:string)=>void}
+interface Hooks {project:()=>Project|null;labelkitProject:()=>string|null;/** Im Projektordner: Laborberichte kommen aus ResultKit */resultkit?:()=>string|null;blocked:()=>boolean;busy:(value:boolean)=>void;mutate:(fn:(p:Project)=>void)=>void;point:(e:{clientX:number;clientY:number})=>Point;mode:(mode:string)=>void;error:(e:unknown)=>void;selected:(id:string|null)=>void;/** Neue Probenliste: Punkt wählen / im Plan zeigen / hervorheben / löschen, Plan- und Punktauswahl, Wertetext */pick?:(id:string,sheet:number)=>void;show?:(id:string,sheet:number)=>void;hover?:(id:string|null)=>void;del?:(id:string)=>void;/** 2.19.0: Meldung mit Knopf „Rückgängig“ */rueckgaengig?:(text:string)=>void;selectedMarker?:()=>string|null;activeSheet?:()=>number;wert?:(m:Marker)=>string;/** LabelKit-Import übernommen: stornierte Proben dieser Datei (Hinweis bei schon gesetzten Punkten) */storno?:(liste:Storno[])=>void;/** Ortstermin je Zeile der Probenliste (2.7.0) */termin?:(label:string,datum:string|undefined,vonHand:boolean)=>{text:string;ohne:boolean;title:string}|null;/** 2.8.0: Meldung nach dem Einfärben gesetzter Punkte */meldung?:(text:string)=>void}
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
 const button=(text:string,fn:()=>void)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const shapeSelect=(value:string,placeholder?:string)=>{const s=el('select');if(placeholder)s.append(new Option(placeholder,''));for(const f of SHAPES)s.append(new Option(`${SHAPE_SYMBOL[f]} ${SHAPE_NAMES[f]}`,f));s.value=value;return s;};
+/** Finger/Stift: Der Browser schickt nach dem Antippen noch einen Klick an dieselbe Stelle. Rollt die Liste beim Wählen, läge dort eine andere Probe – er zählt nicht. */
+function klickDanachVerwerfen(){const weg=(e:Event)=>{e.preventDefault();e.stopPropagation();ende();},ende=()=>{window.removeEventListener('click',weg,true);clearTimeout(uhr);},uhr=setTimeout(ende,400);window.addEventListener('click',weg,true);}
 const fields=['label','ref','desc','art','labNr','datum'] as const;
 const names=['P-Nummer','Probenreferenz','Probenbeschreibung','Probenart','Labor-Nr.','Probenahmedatum'];
 export class LabUI {
@@ -42,7 +44,7 @@ export class LabUI {
   const labelOf=(entry:HTMLElement)=>entry.dataset.plabel??this.hooks.project()?.pending?.[Number(entry.dataset.pending)]?.label??null;
   list.addEventListener('pointerdown',e=>{const entry=(e.target as HTMLElement).closest<HTMLElement>('[data-pending],[data-plabel]');if(!entry||e.button>0||this.hooks.blocked())return;if(this.drag){this.cancelDrag();return;}const label=labelOf(entry);if(label===null)return;list.setPointerCapture(e.pointerId);this.drag={id:e.pointerId,label,x:e.clientX,y:e.clientY,moved:false};});
   list.addEventListener('pointermove',e=>{const d=this.drag;if(!d||d.id!==e.pointerId)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>(e.pointerType==='touch'?8:6))d.moved=true;if(d.moved){const offen=this.hooks.project()?.pending,r=offen?.find(x=>x.label===d.label),mit=offenerPartner(offen,r);this.ghost.textContent=r&&mit?paarText(r,mit):d.label;this.ghost.hidden=false;this.ghost.style.left=`${e.clientX+12}px`;this.ghost.style.top=`${e.clientY+12}px`;}});
-  list.addEventListener('pointerup',e=>{const d=this.drag;if(!d||d.id!==e.pointerId)return;this.cancelDrag();if(!d.moved){this.choose(d.label);return;}const svg=document.getElementById('drawing')!,r=svg.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){this.selected=d.label;this.placeAt(this.hooks.point(e),false);}});list.addEventListener('pointercancel',()=>this.cancelDrag());
+  list.addEventListener('pointerup',e=>{const d=this.drag;if(!d||d.id!==e.pointerId)return;this.cancelDrag();if(!d.moved){if(e.pointerType!=='mouse')klickDanachVerwerfen();this.choose(d.label);return;}const svg=document.getElementById('drawing')!,r=svg.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){this.selected=d.label;this.placeAt(this.hooks.point(e),false);}});list.addEventListener('pointercancel',()=>this.cancelDrag());
  }
  private cancelDrag(){this.drag=null;this.ghost.hidden=true;}
  /** Offene Probe zum Platzieren wählen: Platziermodus, dann in den Plan tippen. */
@@ -120,7 +122,7 @@ export class LabUI {
  }
  /** `advance`: nach dem Platzieren gleich die nächste offene Probe wählen (Weiter-Platzieren); false z. B. beim Ziehen aus der Liste. */
  placeAt(pt:Point,advance=true,daran?:Marker){
-  const p=this.hooks.project(),label=this.selected;if(!p||label===null||this.hooks.blocked())return;if(pt.x<0||pt.y<0||pt.x>p.plan.width||pt.y>p.plan.height){this.hooks.error(Error('Bitte innerhalb des Grundrisses platzieren.'));return;}
+  const p=this.hooks.project(),label=this.selected;if(!p||label===null||this.hooks.blocked())return;this.zuletzt=null;if(pt.x<0||pt.y<0||pt.x>p.plan.width||pt.y>p.plan.height){this.hooks.error(Error('Bitte innerhalb des Grundrisses platzieren.'));return;}
   const row=p.pending?.find(r=>r.label===label);if(!row)return;
   const mit=daran?undefined:offenerPartner(p.pending,row),after=advance&&weiterOn()?naechste(p.pending||[],label):null,nextRow=after===null?undefined:p.pending!.find(r=>r.label===after);
   this.hooks.mutate(project=>{
@@ -136,7 +138,7 @@ export class LabUI {
    project.version=Math.max(project.version,4) as Project['version'];if(after===null)this.hooks.selected(m.id);else if(daran)this.hooks.selected(null);
   });
   if(after!==null){const wechsel=!!nextRow&&raumVon(nextRow).key!==raumVon(row).key;this.note=wechsel?`${raumVon(row).ohne?'Proben ohne Raum':`Raum „${raumVon(row).floor?`${raumVon(row).floor} `:''}${raumVon(row).name}“`} fertig · `:'';this.selected=after;this.render(this.hooks.project());this.scrollSel();return;}
-  this.note='';this.selected=null;this.hooks.mode('navigate');this.render(this.hooks.project());}
+  if(advance&&weiterOn())this.zuletzt=label;this.note='';this.selected=null;this.hooks.mode('navigate');this.render(this.hooks.project());}
  /** Tipp auf einen vorhandenen Punkt: setzt nur dann, wenn dort das Gegenstück der gewählten Probe liegt (sonst wie bisher nichts). */
  anlegen(id:string){const p=this.hooks.project(),q=gesetzterPartner(p?.markers||[],p?.pending?.find(r=>r.label===this.selected));if(q&&q.id===id)this.placeAt({x:q.x,y:q.y},true,q);}
  /** „Einzeln setzen“: die gewählte Probe und ihr Gegenstück liegen an verschiedenen Stellen. */
@@ -146,10 +148,27 @@ export class LabUI {
  weiterAktiv(){return weiterOn()&&this.selected!==null&&document.getElementById('stage')?.dataset.mode==='lab-place';}
  /** Aktuelle Probe auslassen und die nächste in der Reihenfolge wählen (Raum zuerst). */
  private skip(){const p=this.hooks.project(),label=this.selected;if(!p||label===null)return;const next=naechste(p.pending||[],label);if(next===null)return;this.note='';this.selected=next;this.render(p);this.scrollSel();}
+ /** Letzte offene Probe, die Weiter-Platzieren gesetzt hat (danach endet das Setzen von selbst). */
+ private zuletzt:string|null=null;
+ /** 2.19.0: Nach „Rückgängig“ ist die Probe wieder dran, deren Setzen zurückgenommen wurde – nicht die danach. Bei „Pause“ steht sie als nächste im Hinweis. */
+ nachUndo(vorher:Project,jetzt:Project){
+  const vorherOffen=new Set((vorher.pending||[]).map(r=>r.label)),gesetzt=new Set(allMarkers(vorher).filter(m=>m.lab).map(m=>m.label)),frei=(jetzt.pending||[]).filter(r=>gesetzt.has(r.label)&&!vorherOffen.has(r.label)),setzt=document.getElementById('stage')?.dataset.mode;
+  if(!frei.length||frei.length>2){this.wahlPruefen(jetzt);return;}   // ein Setzen gibt höchstens zwei Proben frei (Doppelschild)
+  const label=(frei.find(r=>r.label===this.zuletzt)||frei[0]).label;this.letzteWahl=label;
+  if(setzt==='lab-place'||(setzt==='navigate'&&this.zuletzt===label&&document.body.dataset.pkSchritt==='2')){this.zuletzt=null;this.choose(label);}
+ }
+ /** „Wiederholen“ setzt die gewählte Probe: weiter mit der nächsten, wie nach dem Setzen von Hand. */
+ nachRedo(vorher:Project,jetzt:Project){
+  const war=this.selected;if(war===null||(jetzt.pending||[]).some(r=>r.label===war))return;
+  const next=allMarkers(jetzt).some(m=>m.lab&&m.label===war)&&weiterOn()?naechste(vorher.pending||[],war):null;
+  if(next!==null&&(jetzt.pending||[]).some(r=>r.label===next))this.choose(next);else{this.wahlPruefen(jetzt);if(weiterOn())this.zuletzt=war;}
+ }
+ /** Die gewählte Probe ist nicht mehr offen: Setzen beenden, statt ohne gewählte Probe im Setzen stehen zu bleiben. */
+ private wahlPruefen(p:Project){if(this.selected!==null&&!(p.pending||[]).some(r=>r.label===this.selected)){this.note='';this.selected=null;if(document.getElementById('stage')?.dataset.mode==='lab-place')this.hooks.mode('navigate');}}
  /** „Fertig“ / Esc: Platzieren beenden, zurück zur Ansicht. */
  fertig(){this.letzteWahl=this.selected??this.letzteWahl;this.note='';this.selected=null;this.hooks.mode('navigate');this.render(this.hooks.project());}
  /** Noch nicht platzierte Probe(n) aus der Liste entfernen – rückgängig über den Verlauf. */
- private removePending(label:string){if(this.hooks.blocked())return;const p=this.hooks.project();if(!p?.pending?.some(r=>r.label===label))return;this.hooks.mutate(q=>{q.pending=(q.pending||[]).filter(r=>r.label!==label);});if(this.selected===label){this.selected=null;this.hooks.mode('navigate');}this.render(this.hooks.project());}
+ private removePending(label:string){if(this.hooks.blocked())return;const p=this.hooks.project();if(!p?.pending?.some(r=>r.label===label))return;this.hooks.mutate(q=>{q.pending=(q.pending||[]).filter(r=>r.label!==label);});if(this.selected===label){this.selected=null;this.hooks.mode('navigate');}this.render(this.hooks.project());this.hooks.rueckgaengig?.(`${label} aus der Liste entfernt`);}
  private clearPending(){if(this.hooks.blocked())return;const n=this.hooks.project()?.pending?.length||0;if(!n||!confirm(`Alle ${n} noch nicht platzierten Proben aus der Liste entfernen?\nBereits platzierte Probenpunkte bleiben. Rückgängig mit Strg+Z.`))return;this.hooks.mutate(q=>{q.pending=[];});this.selected=null;this.hooks.mode('navigate');this.render(this.hooks.project());}
  /** Platzierten Punkt zurück in die offene Liste („Zurück zu offen“) oder gleich neu platzieren. */
  private zurueck(id:string,neu:boolean){
@@ -158,7 +177,7 @@ export class LabUI {
   const label=m.label;this.hooks.mutate(q=>{zurueckZuOffen(q,id);});
   if(neu)this.choose(label);else this.render(this.hooks.project());
  }
- reset(){this.selected=null;this.letzteWahl=null;this.note='';this.cancelDrag();}
+ reset(){this.selected=null;this.zuletzt=null;this.letzteWahl=null;this.note='';this.cancelDrag();}
  /** Gewählte offene Probe (für die Hinweiskarte „Pause – nächste wäre …“). */
  gewaehlt(){return this.selected;}
  /** Zuletzt gewählte offene Probe vor „Pause“ (Hinweiskarte „Pause – nächste wäre …“). */
