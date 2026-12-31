@@ -15,8 +15,10 @@ const SVG='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><re
 const einlesen=async(page,proben)=>{
  await page.locator('#lab-files').setInputFiles([{name:'x_Daten.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:'4.49.0',projekt:{nr:''},proben}))}]);
 };
+// Echtes WebKit meldet das in Handybreite, wenn die Hinweiskarte ihre Höhe ändert: ein Browser-Hinweis (die Meldung kommt einen Frame später an), kein Fehler der App – wie in oberflaeche-browser.mjs.
+const BROWSER_HINWEIS='ResizeObserver loop completed with undelivered notifications.';
 async function start(browser,proben,viewport={width:1366,height:768}){
- const context=await browser.newContext({viewport,locale:'de-DE',acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const context=await browser.newContext({viewport,locale:'de-DE',acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>{if(e.message!==BROWSER_HINWEIS)errors.push(e.message);});page.on('dialog',d=>d.accept());
  await page.goto(`${base}/?weiter-default&format-default`);   // echte Vorwahl: sie meldet beim Öffnen von ③ eine Änderung am Format, das darf den Doppelklick-Schutz nicht aufheben
 await page.locator('#file').setInputFiles({name:'eg.svg',mimeType:'image/svg+xml',buffer:Buffer.from(SVG)});await page.locator('#welcome').waitFor({state:'hidden'});await pk.spalte(page);
  if(proben){await einlesen(page,proben);await page.locator('#lab-confirm:enabled').click();await page.locator('#lab-review').waitFor({state:'hidden'});}
@@ -32,7 +34,7 @@ const doppelt=async(page,sel,ms)=>{const b=await page.locator(sel).boundingBox()
 for(const engine of (process.env.ENGINES||'chromium,webkit').split(',')){
  const browser=await ({chromium,webkit}[engine]).launch();
  try{
-  await Promise.all([   // voneinander unabhängige Fenster, gleichzeitig
+  const gruppen=await Promise.allSettled([   // voneinander unabhängige Fenster, gleichzeitig; alle zu Ende laufen lassen, dann erst melden
   async()=>{const {context,page,errors}=await start(browser,DREI);
    await check(`${engine}: Rückgängig – dieselbe Probe ist wieder dran; der nächste Klick setzt sie`,async()=>{
     assert.match(await chip(page),/^Als Nächstes setzen: P1 /);await tap(page,200,200);await until(page,p=>labels(p).join()==='P1');assert.match(await chip(page),/^Als Nächstes setzen: P2 /);
@@ -132,5 +134,6 @@ for(const engine of (process.env.ENGINES||'chromium,webkit').split(',')){
    });
    assert.deepEqual(errors,[]);await context.close();},
  ].map(f=>f()));
+  const rot=gruppen.filter(g=>g.status==='rejected');for(const g of rot)console.error(g.reason);if(rot.length)throw rot[0].reason;
  }finally{await browser.close();}
 }
