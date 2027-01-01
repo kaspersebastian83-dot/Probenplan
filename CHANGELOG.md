@@ -1,5 +1,19 @@
 # Änderungen
 
+## 2.19.0 – 31. Dezember 2026 · Feinschliff: Rückgängig, Löschen, Doppelklick, Mausrad, Probenliste
+
+Anlass (Dr. S, 31.12.2026): Durchsicht der Bedienung mit erfundenen Proben. Fünf Vorschläge mit Bildern, alle fünf ausgewählt.
+
+- **Rückgängig beim Setzen**: Danach ist dieselbe Probe wieder dran. Bisher blieb die nächste gewählt: P4 falsch gesetzt, zurückgenommen, und der nächste Klick setzte P5 an die Stelle von P4. Bei „Pause“ bleibt Pause, der Hinweis nennt die zurückgenommene Probe. „Wiederholen“ geht mit der nächsten weiter.
+- **„Löschen“ verliert keine Laborprobe mehr**: Knopf in der Probenkarte und Entf nehmen sie nur aus dem Plan, sie steht danach wieder unter „Offen“. Bisher war sie ohne Meldung aus Plan und Liste verschwunden, und die Liste sagte „Alle Laborproben platziert“. Ganz weg nimmt sie „⋯“ › „Aus der Liste entfernen“. Eigene Proben, Brandherde und in LabelKit stornierte Proben werden wie bisher gelöscht.
+- **Meldung mit Knopf „Rückgängig“** nach dem Löschen eines Punkts und nach „Aus der Liste entfernen“: 20 Sekunden oder bis zur nächsten Änderung.
+- **„Punkt löschen“** im Menü einer Laborprobe entfällt, es wäre jetzt dasselbe wie „Zurück zu offen“.
+- **Doppelklick unten rechts zählt einmal**: Der zweite Klick auf „Plan fürs Gutachten ausgeben“ speicherte bisher gleich die Anlage, auch mit offenen Proben, und auf „Weiter: Proben setzen“ übersprang er Schritt ②. Die Tastatur ist nicht gebremst.
+- **Das Mausrad ändert keine Zahlen mehr**: Beim Scrollen über dem angeklickten Feld „ab µg/m²“ wurde aus dem VdS-Referenzwert 100 unbemerkt 95. Er ändert sich jetzt nur noch durch Tippen, auch nicht mit den Pfeiltasten. Das Mausrad lässt auch „Nächste eigene Probe“, Drehwinkel, Nordrichtung und PDF-Seite in Ruhe; dort zählen die Pfeiltasten weiter.
+- **Probenliste**: Die Beschreibung steht vollständig da, über mehrere Zeilen. Das Menü „⋯“ klappt nach oben auf, wenn unten kein Platz ist.
+- **Tippen in der Probenliste** (Finger, Stift): gewählt wird genau die angetippte Probe, auch wenn die Liste dabei verrutscht.
+- Projektdatei unverändert. Tests: `tests/feinschliff-browser.mjs`.
+
 ## 2.18.1 – 30. Dezember 2026 · Keine grundlose Rückfrage nach „Rückgängig“
 
 Anlass (beim Testen von 2.18.0 gefunden, von Dr. S am 30.12.2026 freigegeben): Nach „Rückgängig“ und mehreren automatischen Speicherungen fragte PlanKit beim nächsten Öffnen „Gespeicherte Fassungen prüfen“, obwohl nichts fehlte.

@@ -111,9 +111,9 @@ for(const engine of ['chromium','webkit']){
    assert.equal((p.pending||[]).length,0);assert.equal(p.markers.filter(m=>m.kind==='sample').length,3,'platzierte Punkte bleiben');
    await page2.keyboard.press('Control+z');p=await savedProject(page2);assert.equal(p.pending.length,n);
   });
-  await check(`${engine}: platzierten Probenpunkt direkt in der Liste löschen – Punkt verschwindet aus dem Plan`,async()=>{
+  await check(`${engine}: platzierten Probenpunkt in der Liste über „Zurück zu offen“ aus dem Plan nehmen – Probe bleibt erhalten`,async()=>{
    let p=await savedProject(page2);const m=p.markers.find(x=>x.kind==='sample');
-   await pk.zeilenMenue(page2,m.label,'del');p=await savedProject(page2);
+   const offen=(p.pending||[]).length;await pk.zeilenMenue(page2,m.label,'back');p=await savedProject(page2);assert.equal(p.pending.length,offen+1);
    assert.ok(!p.markers.some(x=>x.id===m.id));assert.equal(await page2.locator(`#marks [data-id="${m.id}"]`).count(),0);
    await page2.keyboard.press('Control+z');p=await savedProject(page2);assert.ok(p.markers.some(x=>x.id===m.id));
   });
